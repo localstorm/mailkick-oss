@@ -122,7 +122,11 @@ public final class MailKickConfigXml {
                 }
             }
             config.setMarkUnread(markUnread);
-            config.setTriageFolder(getTextContent(doc, "triageFolder"));
+            String triageFolder = getTextContent(doc, "triageFolder");
+            if (triageFolder == null || triageFolder.isBlank()) {
+                throw new IOException("MailKick config XML is missing a required non-blank <triageFolder> value");
+            }
+            config.setTriageFolder(triageFolder);
             config.setSpamFolder(getTextContent(doc, "spamFolder"));
 
             // Parse autoSpam configuration
@@ -161,6 +165,27 @@ public final class MailKickConfigXml {
                     autoArchive.setSettlingMinutes(Integer.parseInt(minsStr));
                 }
                 config.setAutoArchive(autoArchive);
+            }
+
+            NodeList autoCleanNodes = doc.getElementsByTagName("autoClean");
+            if (autoCleanNodes.getLength() > 0) {
+                Element el = (Element) autoCleanNodes.item(0);
+                NodeList folderNodes = el.getElementsByTagName("folder");
+                java.util.List<co.kuznetsov.mailkick.model.AutoCleanConfig.Folder> folders =
+                    new java.util.ArrayList<>();
+                for (int i = 0; i < folderNodes.getLength(); i++) {
+                    Element folderEl = (Element) folderNodes.item(i);
+                    String path = folderEl.getTextContent().strip();
+                    String retentionStr = folderEl.getAttribute("retentionDays");
+                    if (!path.isEmpty() && !retentionStr.isBlank()) {
+                        folders.add(new co.kuznetsov.mailkick.model.AutoCleanConfig.Folder(
+                            path, Integer.parseInt(retentionStr)));
+                    }
+                }
+                co.kuznetsov.mailkick.model.AutoCleanConfig autoClean =
+                    new co.kuznetsov.mailkick.model.AutoCleanConfig();
+                autoClean.setFolders(folders);
+                config.setAutoClean(autoClean);
             }
 
             String returnSentStr = getTextContent(doc, "returnSentToInbox");

@@ -25,6 +25,10 @@
         <settlingMinutes>10</settlingMinutes>
         <archivePromptName>archivePrompt</archivePromptName>
     </autoArchive>
+    <autoClean>
+        <folder retentionDays="30">Inbox/Unworthy</folder>
+        <folder retentionDays="14">Inbox/Untrusted</folder>
+    </autoClean>
     <prompts>
         <prompt name="triagePrompt">
   You are an email assistant agent.

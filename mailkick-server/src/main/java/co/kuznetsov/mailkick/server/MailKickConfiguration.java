@@ -381,4 +381,24 @@ public class MailKickConfiguration {
         return new AutoArchiveRunner(promptLoader, client, session, fetcher, mover, anthropicAgent, toolRegistry,
             healthTracker);
     }
+
+    /**
+     * Creates the AutoClean runner that hourly erases emails older than their folder's retention period.
+     *
+     * @param promptLoader the agent prompt loader (provides AutoClean configuration)
+     * @param resolver     the mailbox resolver
+     * @param fetcher      the email fetcher
+     * @param mover        the email mover
+     * @return a configured {@link AutoCleanRunner}
+     */
+    @Bean
+    public AutoCleanRunner autoCleanRunner(
+        AgentPromptLoader promptLoader,
+        MailboxResolver resolver,
+        EmailFetcher fetcher,
+        EmailMover mover,
+        HealthTracker healthTracker
+    ) {
+        return new AutoCleanRunner(promptLoader, resolver, fetcher, mover, healthTracker);
+    }
 }

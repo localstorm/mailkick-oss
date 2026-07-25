@@ -109,7 +109,7 @@ The config is an XML file with the following structure:
 
 - **`model`** — Anthropic model identifier; changing requires only an S3 update, no rebuild
 - **`defaultPromptName`** — key into `prompts` used for all emails that do not match a `MOVE_TO_FOLDER_WITH_PROCESSING` rule
-- **`triageFolder`** — full path of the Triage folder to monitor (default: `Inbox/Triage`)
+- **`triageFolder`** — full path of the Triage folder to monitor; required, non-blank (also used to label `ERASE` operations for logging)
 - **`spamFolder`** — full path of the Spam destination folder (default: role-based junk mailbox)
 - **`markUnread`** — list of folder path patterns whose emails should be marked **unread** on arrival; everything else is marked **read**; supports exact paths (`Inbox`) and wildcard prefixes (`Inbox/Feed/*`)
 - **`prompts`** — map of named prompts; each contains categorisation criteria and prescribed actions for that category of email
@@ -833,6 +833,51 @@ Each failed attempt to file a thread (LLM didn't call `move_chain`, or processin
 - `AutoArchiveRunner` — scheduled runner in `mailkick-server`; background thread wakes every 2 minutes; holds the in-memory arrival and attempt-count maps
 - `MoveChainTool` — tool executor in `mailkick-agent`; receives the thread email IDs in context, moves all of them (or reroutes to Inbox flagged if the LLM chose the Archive folder) on `move_chain` invocation
 - `MailKickConfig.isAutoArchiveEnabled()` — convenience predicate
+- Config XML parsing in `MailKickConfigXml`
+- Bean wiring in `MailKickConfiguration`
+
+---
+
+## AutoClean
+
+A recurring task (hourly, first run one minute after startup) that permanently erases emails older than a configured retention period from one or more named folders. Intended for low-value folders (e.g. `Inbox/Unworthy`, `Inbox/Untrusted`) that would otherwise accumulate indefinitely.
+
+### Configuration (in S3 XML config)
+
+```/dev/null/agent-config.xml#L1-4
+<autoClean>
+    <folder retentionDays="30">Inbox/Unworthy</folder>
+    <folder retentionDays="14">Inbox/Untrusted</folder>
+</autoClean>
+```
+
+| Field | Description |
+|---|---|
+| `folder` | Full path of a folder to scan; one `<folder>` element per folder |
+| `retentionDays` (attribute on `folder`) | Emails older than this many days (by `receivedAt`) are permanently erased |
+
+If `autoClean` is omitted entirely, the feature is disabled and the runner is a no-op on every cycle.
+
+### Flow
+
+Runs once one minute after startup, then every **60 minutes**.
+
+For each configured folder, in order:
+1. Resolves the folder path to a mailbox ID
+2. Queries the folder for email IDs where `receivedAt` is older than `retentionDays` (JMAP `Email/query` with a `before` filter)
+3. Permanently erases each qualifying email via JMAP `Email/set` destroy (`EmailMover.destroy`)
+
+A failure processing one folder aborts the remaining folders for that cycle; the next hourly cycle retries all configured folders from scratch. JMAP calls go through the shared retry helper (`JmapRetry`), which records FastMail health success/failure.
+
+Erasure is permanent — there is no Trash intermediary. Every destroy is logged with the email ID, subject, and source folder before being sent, since the operation is irreversible.
+
+### Implementation
+
+- `AutoCleanConfig` — model class in `mailkick-model` (list of `Folder(path, retentionDays)`)
+- `AutoCleanRunner` — scheduled runner in `mailkick-server`; background thread wakes every hour
+- `MailKickConfig.isAutoCleanEnabled()` — convenience predicate
+- `EmailFetcher.queryEmailsOlderThan(mailboxId, daysOld)` — JMAP `Email/query` with `before` filter (shared with AutoSpam's purgatory scan)
+- `EmailMover.destroy(emailId, subject, currentFolder)` — JMAP `Email/set` destroy; requires subject/folder for logging since erasure is irreversible
 - Config XML parsing in `MailKickConfigXml`
 - Bean wiring in `MailKickConfiguration`
 

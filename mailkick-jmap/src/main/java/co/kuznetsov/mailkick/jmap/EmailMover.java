@@ -174,10 +174,13 @@ public class EmailMover {
     /**
      * Permanently deletes an email from the server.
      *
-     * @param emailId the JMAP ID of the email to destroy
+     * @param emailId       the JMAP ID of the email to destroy
+     * @param subject       the subject of the email, used for logging
+     * @param currentFolder the folder the email is being destroyed from, used for logging
      * @throws IOException if the JMAP request fails
      */
-    public void destroy(String emailId) throws IOException {
+    public void destroy(String emailId, String subject, String currentFolder) throws IOException {
+        LOG.info("Destroying email {} | subject={} | folder={}", emailId, subject, currentFolder);
         ArrayNode methodCalls = client.newMethodCalls();
         ObjectNode args = client.newArgs();
         args.put("accountId", session.getPrimaryAccountId());

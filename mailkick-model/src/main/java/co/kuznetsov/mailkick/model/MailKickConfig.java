@@ -45,6 +45,9 @@ public final class MailKickConfig {
     @JsonProperty("autoArchive")
     private co.kuznetsov.mailkick.model.AutoArchiveConfig autoArchive;
 
+    @JsonProperty("autoClean")
+    private co.kuznetsov.mailkick.model.AutoCleanConfig autoClean;
+
     @JsonProperty("returnSentToInbox")
     private boolean returnSentToInbox;
 
@@ -262,7 +265,6 @@ public final class MailKickConfig {
 
     /**
      * Returns the full path of the Triage mailbox to monitor (e.g. {@code Inbox/Triage}).
-     * Defaults to {@code Inbox/Triage} if not set.
      *
      * @return configured triage folder path, or {@code null}
      */
@@ -304,14 +306,16 @@ public final class MailKickConfig {
     }
 
     /**
-     * Returns the resolved triage folder path, defaulting to {@code Inbox/Triage} if not configured.
+     * Returns the configured triage folder path.
      *
-     * @return triage folder path, never {@code null}
+     * @return triage folder path, never {@code null} or blank
+     * @throws IllegalStateException if the triage folder has not been configured
      */
     public String getResolvedTriageFolder() {
-        return (triageFolder != null && !triageFolder.isBlank())
-            ? triageFolder
-            : "Inbox/Triage";
+        if (triageFolder == null || triageFolder.isBlank()) {
+            throw new IllegalStateException("triageFolder is not configured");
+        }
+        return triageFolder;
     }
 
     /**
@@ -395,6 +399,30 @@ public final class MailKickConfig {
      */
     public boolean isAutoArchiveEnabled() {
         return autoArchive != null;
+    }
+
+    /**
+     * Returns the AutoClean configuration, or {@code null} if not configured.
+     *
+     * @return auto-clean config, or {@code null}
+     */
+    public co.kuznetsov.mailkick.model.AutoCleanConfig getAutoClean() {
+        return autoClean;
+    }
+
+    public void setAutoClean(
+        co.kuznetsov.mailkick.model.AutoCleanConfig autoClean
+    ) {
+        this.autoClean = autoClean;
+    }
+
+    /**
+     * Returns {@code true} if the AutoClean feature is configured.
+     *
+     * @return {@code true} when {@code autoClean} is non-null
+     */
+    public boolean isAutoCleanEnabled() {
+        return autoClean != null;
     }
 
     /**

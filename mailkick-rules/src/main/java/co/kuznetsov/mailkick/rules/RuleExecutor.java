@@ -101,7 +101,11 @@ public final class RuleExecutor {
                 return RuleExecutionOutcome.handled();
             }
             case ERASE: {
-                mover.destroy(emailId);
+                MailKickConfig eraseCfg = configSupplier.get();
+                if (eraseCfg == null) {
+                    throw new IllegalStateException("MailKickConfig is required to resolve the triage folder for ERASE");
+                }
+                mover.destroy(emailId, email.getSubject(), eraseCfg.getResolvedTriageFolder());
                 LOG.info(
                     "erased | from={} | subject={}",
                     email.getFrom(),

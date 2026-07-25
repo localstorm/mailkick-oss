@@ -10,6 +10,7 @@ import co.kuznetsov.mailkick.jmap.MailKickBootstrap;
 import co.kuznetsov.mailkick.model.HealthComponent;
 import co.kuznetsov.mailkick.model.MailKickConfig;
 import co.kuznetsov.mailkick.server.AutoArchiveRunner;
+import co.kuznetsov.mailkick.server.AutoCleanRunner;
 import co.kuznetsov.mailkick.server.AutoSpamRunner;
 import co.kuznetsov.mailkick.server.DigestRunner;
 import co.kuznetsov.mailkick.server.HealthTracker;
@@ -51,6 +52,7 @@ public class MailKickApplication {
         MailKickTriageProcessor processor,
         AutoSpamRunner autoSpamRunner,
         AutoArchiveRunner autoArchiveRunner,
+        AutoCleanRunner autoCleanRunner,
         DigestRunner digestRunner,
         HealthTracker healthTracker
     ) {
@@ -81,6 +83,9 @@ public class MailKickApplication {
             autoArchiveRunner.start();
             LOG.info("AutoArchiveRunner started.");
 
+            autoCleanRunner.start();
+            LOG.info("AutoCleanRunner started.");
+
             digestRunner.start();
             LOG.info("DigestRunner started.");
 
@@ -90,6 +95,7 @@ public class MailKickApplication {
                     monitor.stop();
                     autoSpamRunner.stop();
                     autoArchiveRunner.stop();
+                    autoCleanRunner.stop();
                     digestRunner.stop();
                     promptLoader.stop();
                 }, "mailkick-shutdown")

@@ -39,6 +39,18 @@ To enable an extra tool for a prompt, add `extraTools="<name>"` to its `<prompt>
 
 ---
 
+## Background features
+
+Beyond per-email triage, MailKick runs three independent scheduled tasks, each opt-in via its own S3 config XML block. See [`SPEC/SPEC.md`](SPEC/SPEC.md) for full configuration and flow details.
+
+| Feature | Schedule | Purpose |
+|---|---|---|
+| **AutoSpam** | Every 5 minutes | Auto-creates spam rules for senders sitting in a "purgatory" folder past a configured age, then emails a summary report |
+| **AutoArchive** | Every 2 minutes | Files settled mail chains out of the Archive staging folder into a permanent destination chosen by the LLM |
+| **AutoClean** | Hourly | Permanently erases emails older than a configured retention period from one or more named folders |
+
+---
+
 ## Infrastructure setup
 
 Before running MailKick you need:

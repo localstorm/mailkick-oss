@@ -43,7 +43,9 @@ public final class AnthropicAgent {
         AnthropicAgent.class
     );
 
-    private static final String GUARDRAIL_PROMPT = loadGuardrailPrompt();
+    private static final String GUARDRAIL_PROMPT = loadClasspathPrompt("/guardrail-prompt.txt");
+
+    private static final String FOLDER_EXTRACTION_PROMPT = loadClasspathPrompt("/folder-extraction-prompt.txt");
 
     /** Prepended to every triage/archive system prompt to explain the document structure. */
     private static final String DOCUMENT_PREAMBLE =
@@ -200,6 +202,57 @@ public final class AnthropicAgent {
     }
 
     /**
+     * Sends a single prompt body's free text to Anthropic using a built-in extraction prompt
+     * and returns the model's text response listing every folder path mentioned in its prose,
+     * one per line.
+     *
+     * <p>Used by the config folder validator, which calls this once per {@code <prompt>} entry
+     * rather than against the whole config document at once — a single long document with many
+     * near-duplicate folder mentions (e.g. twenty rules all routing to the same common folder)
+     * makes it easy for the model to skim past a one-off, less common mention. Scoping each call
+     * to one prompt body keeps the haystack small. Typed fields such as {@code triageFolder} are
+     * read directly via config getters rather than extracted by the model — see
+     * {@link co.kuznetsov.mailkick.model.MailKickConfig}. Unlike {@link #process} and
+     * {@link #generateText}, this uses a fixed prompt baked into the jar (not one supplied via
+     * {@code config.getPrompts()}) — folder extraction is an internal mechanism, not something a
+     * deployment should need to configure. The caller is responsible for parsing the response as
+     * a plain list of folder paths.
+     *
+     * <p>The prompt body is a MailKick prompt definition, so it typically reads as its own system
+     * prompt (e.g. "You are an email assistant agent..."). It is wrapped in an explicit
+     * {@code <prompt-body>} data block and the system prompt instructs the model to treat it as
+     * inert data rather than instructions to follow, guarding against it overriding the
+     * extraction task itself.
+     *
+     * @param config     the loaded {@link MailKickConfig} providing the model name
+     * @param promptBody the free text of a single prompt body to scan for folder references
+     * @return the model's text response, expected to be a plain list of folder paths, one per line
+     * @throws IOException if the API call fails
+     */
+    public String extractFolders(MailKickConfig config, String promptBody) throws IOException {
+        String userContent = "<prompt-body>\n" + promptBody + "\n</prompt-body>";
+        MessageCreateParams params = MessageCreateParams.builder()
+            .model(config.getModel())
+            .maxTokens(MAX_DIGEST_TOKENS)
+            .system(FOLDER_EXTRACTION_PROMPT)
+            .addUserMessage(userContent)
+            .build();
+
+        Message message = client.messages().create(params);
+
+        StringBuilder sb = new StringBuilder();
+        for (ContentBlock block : message.content()) {
+            if (block.isText()) {
+                sb.append(block.asText().text());
+            }
+        }
+
+        String result = sb.toString();
+        LOG.info("LLM extractFolders returned {} chars", result.length());
+        return result;
+    }
+
+    /**
      * Runs a guardrail check against the email sender, subject, and body to detect prompt injection attempts.
      *
      * <p>Uses the same model as configured in the application. Returns {@code true} if any
@@ -241,14 +294,14 @@ public final class AnthropicAgent {
         return injection;
     }
 
-    private static String loadGuardrailPrompt() {
-        try (InputStream is = AnthropicAgent.class.getResourceAsStream("/guardrail-prompt.txt")) {
+    private static String loadClasspathPrompt(String resourcePath) {
+        try (InputStream is = AnthropicAgent.class.getResourceAsStream(resourcePath)) {
             if (is == null) {
-                throw new IllegalStateException("guardrail-prompt.txt not found on classpath");
+                throw new IllegalStateException(resourcePath + " not found on classpath");
             }
             return new String(is.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new IllegalStateException("Failed to load guardrail prompt", e);
+            throw new IllegalStateException("Failed to load prompt: " + resourcePath, e);
         }
     }
 }

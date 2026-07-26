@@ -12,6 +12,7 @@ import co.kuznetsov.mailkick.model.MailKickConfig;
 import co.kuznetsov.mailkick.server.AutoArchiveRunner;
 import co.kuznetsov.mailkick.server.AutoCleanRunner;
 import co.kuznetsov.mailkick.server.AutoSpamRunner;
+import co.kuznetsov.mailkick.server.ConfigFolderValidator;
 import co.kuznetsov.mailkick.server.DigestRunner;
 import co.kuznetsov.mailkick.server.HealthTracker;
 import co.kuznetsov.mailkick.server.MailKickTriageProcessor;
@@ -54,6 +55,7 @@ public class MailKickApplication {
         AutoArchiveRunner autoArchiveRunner,
         AutoCleanRunner autoCleanRunner,
         DigestRunner digestRunner,
+        ConfigFolderValidator configFolderValidator,
         HealthTracker healthTracker
     ) {
         return args -> {
@@ -89,6 +91,9 @@ public class MailKickApplication {
             digestRunner.start();
             LOG.info("DigestRunner started.");
 
+            configFolderValidator.start();
+            LOG.info("ConfigFolderValidator started.");
+
             Runtime.getRuntime().addShutdownHook(
                 new Thread(() -> {
                     LOG.info("Shutting down MailKick...");
@@ -97,6 +102,7 @@ public class MailKickApplication {
                     autoArchiveRunner.stop();
                     autoCleanRunner.stop();
                     digestRunner.stop();
+                    configFolderValidator.stop();
                     promptLoader.stop();
                 }, "mailkick-shutdown")
             );

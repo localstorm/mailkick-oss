@@ -177,6 +177,30 @@ public final class MailboxResolver {
         return id;
     }
 
+    /**
+     * Returns {@code true} if a mailbox matching the given folder name or path exists.
+     *
+     * <p>Same lookup semantics as {@link #getMailboxId(String)} — full slash-delimited
+     * paths and bare leaf names are both accepted, case-insensitively — but never throws;
+     * a cache miss triggers one refresh before concluding the folder does not exist.
+     *
+     * @param name the full folder path (e.g. {@code Inbox/Papertrail/Shopping}) or bare name
+     * @return {@code true} if the folder resolves to a mailbox, {@code false} otherwise
+     */
+    public boolean exists(String name) {
+        refreshIfStale();
+        if (lookupInCache(name) != null) {
+            return true;
+        }
+        LOG.info("Mailbox '{}' not in cache — refreshing mailbox list", name);
+        try {
+            refresh();
+        } catch (IOException e) {
+            LOG.warn("Mailbox cache refresh failed while checking '{}': {}", name, e.getMessage());
+        }
+        return lookupInCache(name) != null;
+    }
+
     private String lookupInCache(String name) {
         String lower = name.toLowerCase();
         String id = pathToId.get().get(lower);

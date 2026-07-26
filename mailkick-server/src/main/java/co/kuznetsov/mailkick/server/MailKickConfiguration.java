@@ -401,4 +401,31 @@ public class MailKickConfiguration {
     ) {
         return new AutoCleanRunner(promptLoader, resolver, fetcher, mover, healthTracker);
     }
+
+    /**
+     * Creates the config folder validator that detects config changes and confirms every
+     * folder path referenced in the config resolves to a real FastMail mailbox.
+     *
+     * @param s3Client       the S3 client
+     * @param anthropicAgent the Anthropic agent used to extract folder paths from the config
+     * @param resolver       the mailbox resolver
+     * @param healthTracker  the health tracker
+     * @return a configured {@link ConfigFolderValidator}
+     */
+    @Bean
+    public ConfigFolderValidator configFolderValidator(
+        S3Client s3Client,
+        AnthropicAgent anthropicAgent,
+        MailboxResolver resolver,
+        HealthTracker healthTracker
+    ) {
+        return new ConfigFolderValidator(
+            s3Client,
+            requireEnv("CONFIG_S3_BUCKET"),
+            requireEnv("CONFIG_S3_KEY"),
+            anthropicAgent,
+            resolver,
+            healthTracker
+        );
+    }
 }

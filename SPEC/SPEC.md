@@ -493,6 +493,7 @@ MailKick exposes a health endpoint intended to be monitored by FaceKick.
 | DynamoDB | Last read/write attempt failed or authentication rejected |
 | Anthropic API | Last LLM call failed or authentication rejected |
 | Triage | Email stuck in Triage failure loop (safety move-to-Inbox failed) |
+| ConfigFolders | A folder referenced in the config does not resolve to a real FastMail mailbox |
 
 A component is only considered unhealthy if its failure has persisted for more than **5 minutes**. Transient errors (e.g. a single failed API call) do not immediately affect health status. Once a component has been failing continuously for 5 minutes, the endpoint returns `500` until it recovers.
 
@@ -880,6 +881,33 @@ Erasure is permanent — there is no Trash intermediary. Every destroy is logged
 - `EmailMover.destroy(emailId, subject, currentFolder)` — JMAP `Email/set` destroy; requires subject/folder for logging since erasure is irreversible
 - Config XML parsing in `MailKickConfigXml`
 - Bean wiring in `MailKickConfiguration`
+
+---
+
+## ConfigFolderValidator
+
+A recurring task (every 5 minutes) that detects when the S3 config has changed and confirms every folder path referenced anywhere in it — typed fields (`triageFolder`, `spamFolder`, `autoClean` folders, etc.) as well as folder paths mentioned in the free text of prompt bodies — actually resolves to a mailbox in the connected FastMail account. Always enabled; there is no config to opt in or out.
+
+### Flow
+
+Runs every 5 minutes, independently of `AgentPromptLoader`'s own 5-minute reload loop:
+
+1. Fetches the raw config XML from S3 and computes its SHA-256 hash.
+2. If the hash matches the last successfully validated config, does nothing.
+3. Otherwise, sends the raw XML to the LLM using a built-in extraction prompt (not configurable via `prompts`) and parses the response as a JSON array of folder paths. `markUnread` wildcard entries (e.g. `Inbox/Feed/*`) are extracted as their parent path (`Inbox/Feed`).
+4. Checks each extracted folder against the mailbox cache via `MailboxResolver.exists`.
+5. If any folder is missing, logs each missing folder name and retries the entire fetch-extract-check cycle indefinitely with the shared `JmapRetry` backoff, flipping the `ConfigFolders` health component to failing for the duration. Re-fetches the config on every retry attempt, so a subsequent config fix is picked up without waiting for the next 5-minute poll.
+6. Once all folders resolve, records the config hash as validated and flips `ConfigFolders` back to healthy.
+
+This never blocks config reload or the triage pipeline — a bad folder reference only surfaces via logs and the `/health` endpoint.
+
+### Implementation
+
+- `ConfigFolderValidator` — scheduled runner in `mailkick-server`; background thread wakes every 5 minutes
+- `AnthropicAgent.extractFolders(config, rawConfigXml)` — sends the raw config XML to the LLM with a fixed, built-in system prompt (`folder-extraction-prompt.txt` on the classpath)
+- `MailboxResolver.exists(name)` — non-throwing folder-existence check, refreshing the mailbox cache once on a miss
+- `HealthComponent.CONFIG_FOLDERS` — new health component
+- Bean wiring in `MailKickConfiguration`; started/stopped alongside the other runners in `MailKickApplication`
 
 ---
 

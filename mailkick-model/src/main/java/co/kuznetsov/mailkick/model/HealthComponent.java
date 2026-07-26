@@ -9,5 +9,6 @@ public enum HealthComponent {
     DYNAMODB,
     ANTHROPIC,
     TRIAGE,
-    MEDIA_FEED
+    MEDIA_FEED,
+    CONFIG_FOLDERS
 }

@@ -41,13 +41,14 @@ To enable an extra tool for a prompt, add `extraTools="<name>"` to its `<prompt>
 
 ## Background features
 
-Beyond per-email triage, MailKick runs three independent scheduled tasks, each opt-in via its own S3 config XML block. See [`SPEC/SPEC.md`](SPEC/SPEC.md) for full configuration and flow details.
+Beyond per-email triage, MailKick runs four independent scheduled tasks. AutoSpam, AutoArchive, and AutoClean are opt-in via their own S3 config XML block; ConfigFolderValidator always runs. See [`SPEC/SPEC.md`](SPEC/SPEC.md) for full configuration and flow details.
 
 | Feature | Schedule | Purpose |
 |---|---|---|
 | **AutoSpam** | Every 5 minutes | Auto-creates spam rules for senders sitting in a "purgatory" folder past a configured age, then emails a summary report |
 | **AutoArchive** | Every 2 minutes | Files settled mail chains out of the Archive staging folder into a permanent destination chosen by the LLM |
 | **AutoClean** | Hourly | Permanently erases emails older than a configured retention period from one or more named folders |
+| **ConfigFolderValidator** | Every 5 minutes (polls for change) | Detects config changes, asks the LLM to extract every folder path referenced in the config, and confirms each one resolves to a real FastMail mailbox |
 
 ---
 
@@ -145,7 +146,7 @@ The application listens on port `8080`. Map it to any host port you prefer.
 curl http://localhost:8080/health
 ```
 
-Returns `200 OK` when all components (FastMail, Anthropic, DynamoDB, S3, Triage) are healthy. Returns `500` with a JSON body describing failing components if any have been unhealthy.
+Returns `200 OK` when all components (FastMail, Anthropic, DynamoDB, S3, Triage, ConfigFolders) are healthy. Returns `500` with a JSON body describing failing components if any have been unhealthy.
 
 ---
 

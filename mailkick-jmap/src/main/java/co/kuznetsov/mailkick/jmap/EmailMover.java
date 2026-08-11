@@ -252,4 +252,32 @@ public class EmailMover {
         setRead(emailId, false);
         setFlagged(emailId, true);
     }
+
+    /**
+     * Moves all given emails to a target mailbox and marks them as read in a single batched
+     * {@code Email/set} call.
+     *
+     * @param emailIds        the JMAP IDs of the emails to move
+     * @param targetMailboxId the destination JMAP mailbox ID
+     * @throws IOException if the JMAP request fails
+     */
+    public void moveAllToMailboxAndSetRead(java.util.List<String> emailIds, String targetMailboxId)
+        throws IOException {
+        if (emailIds.isEmpty()) {
+            return;
+        }
+        ArrayNode methodCalls = client.newMethodCalls();
+        ObjectNode args = client.newArgs();
+        args.put("accountId", session.getPrimaryAccountId());
+        ObjectNode update = args.putObject("update");
+        for (String emailId : emailIds) {
+            ObjectNode emailUpdate = update.putObject(emailId);
+            ObjectNode mailboxIds = emailUpdate.putObject("mailboxIds");
+            mailboxIds.put(targetMailboxId, true);
+            emailUpdate.put("keywords/$seen", true);
+        }
+        client.addMethodCall(methodCalls, "Email/set", args, "s0");
+        executeEmailSet(methodCalls);
+        LOG.info("Moved {} email(s) to mailbox {} and marked as read", emailIds.size(), targetMailboxId);
+    }
 }

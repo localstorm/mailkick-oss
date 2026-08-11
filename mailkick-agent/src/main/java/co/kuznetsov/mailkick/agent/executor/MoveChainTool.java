@@ -95,7 +95,7 @@ public final class MoveChainTool implements ToolExecutor {
             return;
         }
 
-        mover.moveAllToMailbox(emailIds, destMailboxId);
+        mover.moveAllToMailboxAndSetRead(emailIds, destMailboxId);
         LOG.info(
             "move_chain: moved {} email(s) from archive folder {} to '{}'",
             emailIds.size(),

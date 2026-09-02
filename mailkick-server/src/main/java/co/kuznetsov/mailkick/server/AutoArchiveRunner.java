@@ -323,8 +323,8 @@ public final class AutoArchiveRunner {
         }
         failedAttemptsByThreadId.remove(threadId);
         LOG.info(
-            "AutoArchive: filed thread {} ({} email(s)) to '{}'",
-            threadId,
+            "AutoArchive: filed thread '{}' ({} email(s)) to '{}'",
+            rootEmail.getSubject(),
             emailIds.size(),
             moveChainTool.getLastDestinationFolder()
         );

@@ -28,6 +28,7 @@ public final class MoveChainTool implements ToolExecutor {
     private final String archiveFolderId;
     private final MailboxResolver resolver;
     private final EmailMover mover;
+    private String lastDestinationFolder;
 
     /**
      * Constructs a {@code MoveChainTool} for a specific thread in the archive folder.
@@ -88,6 +89,7 @@ public final class MoveChainTool implements ToolExecutor {
                 destinationFolder,
                 emailIds.size()
             );
+            lastDestinationFolder = "Inbox";
             String inboxId = resolver.getInboxId();
             for (String emailId : emailIds) {
                 mover.moveToInboxUnreadFlagged(emailId, inboxId);
@@ -95,6 +97,7 @@ public final class MoveChainTool implements ToolExecutor {
             return;
         }
 
+        lastDestinationFolder = destinationFolder;
         mover.moveAllToMailboxAndSetRead(emailIds, destMailboxId);
         LOG.info(
             "move_chain: moved {} email(s) from archive folder {} to '{}'",
@@ -102,6 +105,14 @@ public final class MoveChainTool implements ToolExecutor {
             archiveFolderId,
             destinationFolder
         );
+    }
+
+    /**
+     * Returns the folder name the chain was last filed to, or {@code null} if the tool has not
+     * been executed yet.
+     */
+    public String getLastDestinationFolder() {
+        return lastDestinationFolder;
     }
 
     private static JsonNode parseInput(JsonValue input) throws IOException {

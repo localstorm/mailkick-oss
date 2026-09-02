@@ -322,7 +322,12 @@ public final class AutoArchiveRunner {
             arrivalEpochByEmailId.remove(emailId);
         }
         failedAttemptsByThreadId.remove(threadId);
-        LOG.info("AutoArchive: filed thread {} ({} email(s))", threadId, emailIds.size());
+        LOG.info(
+            "AutoArchive: filed thread {} ({} email(s)) to '{}'",
+            threadId,
+            emailIds.size(),
+            moveChainTool.getLastDestinationFolder()
+        );
     }
 
     /**

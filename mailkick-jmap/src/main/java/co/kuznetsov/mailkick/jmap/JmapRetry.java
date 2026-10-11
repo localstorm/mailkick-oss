@@ -71,6 +71,7 @@ public final class JmapRetry {
      * @param onRepeatedFailure called after {@value #FLUSH_AFTER_FAILURES} consecutive failures; may be {@code null}
      * @return the operation result
      * @throws RuntimeException if the thread is interrupted while waiting to retry
+     * @throws NonRetryableException if the operation fails with a non-retryable error
      */
     public static <T> T withRetry(String operationName, JmapOperation<T> operation,
             Consumer<String> onFailure, Runnable onSuccess, Runnable onRepeatedFailure) {
@@ -83,6 +84,9 @@ public final class JmapRetry {
                     onSuccess.run();
                 }
                 return result;
+            } catch (NonRetryableException e) {
+                LOG.warn("JMAP '{}' aborted (non-retryable): {}", operationName, e.getMessage());
+                throw e;
             } catch (Exception e) {
                 everFailed = true;
                 consecutiveFailures++;

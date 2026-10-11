@@ -1,6 +1,7 @@
 package co.kuznetsov.mailkick.agent.executor;
 
 import co.kuznetsov.mailkick.agent.ToolExecutor;
+import co.kuznetsov.mailkick.jmap.NonRetryableException;
 import co.kuznetsov.mailkick.model.Email;
 import co.kuznetsov.mailkick.model.JsonUtil;
 import co.kuznetsov.mailkick.model.Rule;
@@ -11,6 +12,7 @@ import com.anthropic.models.messages.Tool;
 import com.anthropic.models.messages.Tool.InputSchema;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Map;
 
 /**
@@ -78,7 +80,7 @@ public class AddRuleTool implements ToolExecutor {
         String promptName = getOptionalString(node, "promptName");
 
         Rule rule;
-        switch (RuleType.valueOf(ruleType)) {
+        switch (parseRuleType(ruleType)) {
             case MOVE_TO_FOLDER_NO_PROCESSING:
                 rule = Rule.moveToFolder(sender, targetFolder);
                 break;
@@ -99,6 +101,22 @@ public class AddRuleTool implements ToolExecutor {
         }
 
         rulesRepository.save(rule);
+    }
+
+    private static RuleType parseRuleType(String ruleType) {
+        if (ruleType == null || ruleType.isBlank()) {
+            throw new NonRetryableException(
+                "add_rule: missing or blank ruleType; expected one of: " + Arrays.toString(RuleType.values())
+            );
+        }
+        try {
+            return RuleType.valueOf(ruleType);
+        } catch (IllegalArgumentException e) {
+            throw new NonRetryableException(
+                "add_rule: invalid ruleType '" + ruleType + "'; expected one of: "
+                    + Arrays.toString(RuleType.values())
+            );
+        }
     }
 
     private static String getOptionalString(JsonNode node, String field) {

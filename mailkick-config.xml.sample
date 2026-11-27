@@ -29,6 +29,12 @@
         <folder retentionDays="30">Inbox/Unworthy</folder>
         <folder retentionDays="14">Inbox/Untrusted</folder>
     </autoClean>
+    <!-- Brand allowlist for sender-trust scoring. Omit this block to use the built-in defaults.
+         Configured brands are merged with the defaults; set replaceDefaults="true" to replace them. -->
+    <senderTrust replaceDefaults="false">
+        <brand name="interactivebrokers">interactivebrokers.com,ibkr.com,interactivebrokers.ca,interactivebrokers.co.uk</brand>
+        <brand name="examplebank">examplebank.com,examplebank.ca</brand>
+    </senderTrust>
     <prompts>
         <prompt name="triagePrompt">
   You are an email assistant agent.
@@ -95,6 +101,14 @@
   - Hotel / Resort / airline promotions, LinkedIn notifications go to Inbox/Unworthy.
 
   - Senders from example.com domain which have failed SPF/DKIM/DMARC checks are routed to Inbox/Untrusted.
+
+  - The senderTrustScore value in the email metadata is the sender domain's heuristic trust score.
+    Higher values indicate greater risk. If the subject or content concerns taxes, tax forms (such as
+    W-8BEN, W-9, 1099, T4, or NR4), tax refunds, tax filing, or tax compliance, and senderTrustScore
+    is above 45, move the email to Inbox/Specimen regardless of any other instruction. Do not rely on
+    the sender's claimed identity for this rule; the combination of tax-related subject/content and a
+    score above 45 is sufficient. A value of "unknown" means the check was unavailable and is not
+    evidence of untrustworthiness by itself.
         </prompt>
         <prompt name="archivePrompt">
   You are an email filing assistant. You are given an email thread that the user has placed in

@@ -60,7 +60,7 @@ Phases are sequential. Each phase produces a working, testable increment. The Th
 - `MailboxResolver` — `Mailbox/get` to resolve folder names to mailbox IDs (Triage, Inbox, Archive, Spam, Trash)
 - `EmailFetcher` — `Email/query` + `Email/get` to fetch emails in Triage with required properties (headers, body parts, `mailboxIds`)
 - `EmailMover` — `Email/set` to update `mailboxIds`, set `$seen` / `$flagged` keywords, and `destroy`
-- `EmailNormaliser` — extracts metadata from headers, parses `Authentication-Results` for DKIM/SPF/DMARC, converts HTML to Markdown via CopyDown, assembles XML document with CDATA body
+- `EmailNormaliser` — extracts metadata from headers, parses `Authentication-Results` for DKIM/SPF/DMARC, computes the sender-domain `senderTrustScore`, converts HTML to Markdown via CopyDown, assembles XML document with CDATA body
 
 **Done when:** a standalone `main()` test can connect to FastMail, list emails in Triage, and print their normalised XML.
 

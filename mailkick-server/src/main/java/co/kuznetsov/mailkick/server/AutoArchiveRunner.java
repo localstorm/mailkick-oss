@@ -263,7 +263,7 @@ public final class AutoArchiveRunner {
         }
 
         Email rootEmail = EmailNormaliser.normalise(rootNode.get(), threadEmailsInFolder.size());
-        String emailXml = EmailNormaliser.toXml(rootEmail);
+        String emailXml = EmailNormaliser.toXml(rootEmail, config);
 
         if (anthropicAgent.checkInjection(config, rootEmail.getFrom(), rootEmail.getSubject(), rootEmail.getBody())) {
             LOG.warn(

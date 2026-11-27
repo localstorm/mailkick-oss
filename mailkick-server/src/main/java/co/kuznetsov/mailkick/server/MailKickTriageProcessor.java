@@ -190,7 +190,7 @@ public final class MailKickTriageProcessor implements TriageProcessor {
             runLlm(
                 emailId,
                 email,
-                EmailNormaliser.toXml(email),
+                EmailNormaliser.toXml(email, config),
                 config,
                 outcome.getPromptName(),
                 true,
@@ -200,7 +200,7 @@ public final class MailKickTriageProcessor implements TriageProcessor {
         }
 
         // Step 3: Normalise to XML
-        String emailXml = EmailNormaliser.toXml(email);
+        String emailXml = EmailNormaliser.toXml(email, config);
 
         // Step 4: Oversize check
         int estimatedTokens = anthropicAgent.estimateTokens(emailXml);

@@ -1,18 +1,30 @@
 package co.kuznetsov.mailkick.model.config;
 
 import co.kuznetsov.mailkick.model.MailKickConfig;
+import co.kuznetsov.mailkick.model.SenderTrustConfig;
 
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.zone.ZoneRulesException;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Validates a {@link MailKickConfig} instance, throwing {@link IllegalArgumentException}
  * with a descriptive message on the first constraint violation encountered.
  */
 public final class MailKickConfigValidator {
+
+    private static final Pattern BRAND_NAME = Pattern.compile(
+        "^[a-z0-9][a-z0-9-]*$"
+    );
+    private static final Pattern DOMAIN_LABEL = Pattern.compile(
+        "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+    );
+    private static final int MAX_DOMAIN_LABEL_LENGTH = 63;
+    private static final int MAX_DOMAIN_LENGTH = 253;
 
     private MailKickConfigValidator() {
     }
@@ -121,6 +133,52 @@ public final class MailKickConfigValidator {
                         "digestPromptName '" + digestName + "' not found in prompts map");
             }
         }
+
+        if (config.getSenderTrust() != null) {
+            validateSenderTrust(config.getSenderTrust());
+        }
+    }
+
+    private static void validateSenderTrust(SenderTrustConfig senderTrust) {
+        for (Map.Entry<String, Set<String>> entry
+                : senderTrust.getBrands().entrySet()) {
+            String name = entry.getKey();
+            if (isBlank(name) || !BRAND_NAME.matcher(name).matches()) {
+                throw new IllegalArgumentException(
+                        "senderTrust brand name is invalid: '" + name + "'");
+            }
+            Set<String> domains = entry.getValue();
+            if (domains == null || domains.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "senderTrust brand '" + name + "' must have at least one domain");
+            }
+            for (String domain : domains) {
+                if (!isValidDomain(domain)) {
+                    throw new IllegalArgumentException(
+                            "senderTrust brand '" + name + "' has an invalid domain: '" + domain + "'");
+                }
+            }
+        }
+    }
+
+    private static boolean isValidDomain(String domain) {
+        if (isBlank(domain) || domain.length() > MAX_DOMAIN_LENGTH) {
+            return false;
+        }
+        String[] labels = domain.split("\\.", -1);
+        if (labels.length < 2) {
+            return false;
+        }
+        for (String label : labels) {
+            if (
+                label.isEmpty() ||
+                label.length() > MAX_DOMAIN_LABEL_LENGTH ||
+                !DOMAIN_LABEL.matcher(label).matches()
+            ) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isBlank(String s) {

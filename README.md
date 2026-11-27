@@ -4,6 +4,8 @@ MailKick is a self-hosted AI email agent for FastMail. It monitors a designated 
 
 It runs as a single Docker container with no external database beyond DynamoDB and S3.
 
+Every email sent to the LLM includes SPF, DKIM, and DMARC results plus a `senderTrustScore` — a heuristic sender-domain trust score (higher values indicate greater risk; `unknown` when the lookup failed). The scorer emits only the numeric score, not a verdict. The brand allowlist used by the score is configurable in the S3 config via the `<senderTrust>` block. See [`SPEC/SPEC.md`](SPEC/SPEC.md#sender-domain-trust-score) for the scoring method.
+
 For the full specification see [`SPEC/SPEC.md`](SPEC/SPEC.md). For the DynamoDB table definitions see [`SPEC/DDB.md`](SPEC/DDB.md).
 
 ## Tools

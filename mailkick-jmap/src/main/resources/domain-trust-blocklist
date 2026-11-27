@@ -1,0 +1,13 @@
+# Explicitly untrusted domains. One domain per line.
+# Comment lines and blank lines are ignored.
+# Subdomains of an entry are also treated as untrusted.
+#
+# Sender domain from the 2026-11-25 Interactive Brokers / W-8BEN campaign.
+dtdqjf.com
+
+# Landing and typosquat domains from the same campaign.
+travertineannex.live
+interactivnbrokers.com
+interactiavebrokers.com
+interactlvebrokers.com
+interacitivebrokers.com

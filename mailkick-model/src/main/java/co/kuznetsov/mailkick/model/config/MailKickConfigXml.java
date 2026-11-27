@@ -1,10 +1,15 @@
 package co.kuznetsov.mailkick.model.config;
 
 import co.kuznetsov.mailkick.model.MailKickConfig;
+import co.kuznetsov.mailkick.model.SenderTrustConfig;
 import java.io.IOException;
 import java.io.StringReader;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
@@ -26,6 +31,9 @@ import org.xml.sax.InputSource;
  *     <digestTime>07:00</digestTime>
  *     <digestPromptName>digest</digestPromptName>
  *     <digestSenderAddress>mailkick@example.com</digestSenderAddress>
+ *     <senderTrust replaceDefaults="false">
+ *         <brand name="examplebank">examplebank.com,examplebank.ca</brand>
+ *     </senderTrust>
  *     <prompts>
  *         <prompt name="general"><![CDATA[
  * You are an email assistant...
@@ -188,6 +196,66 @@ public final class MailKickConfigXml {
                 config.setAutoClean(autoClean);
             }
 
+            // Parse sender trust brand allowlist
+            NodeList senderTrustNodes = doc.getElementsByTagName("senderTrust");
+            if (senderTrustNodes.getLength() > 0) {
+                Element senderTrustEl = (Element) senderTrustNodes.item(0);
+                SenderTrustConfig senderTrust = new SenderTrustConfig();
+                String replaceDefaults = senderTrustEl
+                    .getAttribute("replaceDefaults")
+                    .strip();
+                if (
+                    !replaceDefaults.isBlank() &&
+                    !"true".equalsIgnoreCase(replaceDefaults) &&
+                    !"false".equalsIgnoreCase(replaceDefaults)
+                ) {
+                    throw new IOException(
+                        "senderTrust replaceDefaults must be true or false"
+                    );
+                }
+                senderTrust.setReplaceDefaults(
+                    Boolean.parseBoolean(replaceDefaults)
+                );
+                Map<String, Set<String>> brands = new LinkedHashMap<>();
+                NodeList brandNodes = senderTrustEl.getElementsByTagName("brand");
+                for (int i = 0; i < brandNodes.getLength(); i++) {
+                    Element brandEl = (Element) brandNodes.item(i);
+                    String name = brandEl
+                        .getAttribute("name")
+                        .strip()
+                        .toLowerCase(Locale.ROOT);
+                    if (name.isEmpty()) {
+                        throw new IOException(
+                            "senderTrust brand is missing a name"
+                        );
+                    }
+                    Set<String> domains = new LinkedHashSet<>();
+                    for (String part : brandEl.getTextContent().split(",")) {
+                        String domain = part.strip().toLowerCase(Locale.ROOT);
+                        if (!domain.isEmpty()) {
+                            domains.add(domain);
+                        }
+                    }
+                    if (domains.isEmpty()) {
+                        throw new IOException(
+                            "senderTrust brand '" + name + "' has no domains"
+                        );
+                    }
+                    if (
+                        brands.put(
+                            name,
+                            Collections.unmodifiableSet(domains)
+                        ) != null
+                    ) {
+                        throw new IOException(
+                            "Duplicate senderTrust brand '" + name + "'"
+                        );
+                    }
+                }
+                senderTrust.setBrands(brands);
+                config.setSenderTrust(senderTrust);
+            }
+
             String returnSentStr = getTextContent(doc, "returnSentToInbox");
             if (returnSentStr != null) {
                 config.setReturnSentToInbox(Boolean.parseBoolean(returnSentStr));
@@ -236,6 +304,24 @@ public final class MailKickConfigXml {
                 "digestSenderAddress",
                 config.getDigestSenderAddress()
             );
+        }
+        if (config.getSenderTrust() != null) {
+            SenderTrustConfig senderTrust = config.getSenderTrust();
+            sb.append("    <senderTrust");
+            if (senderTrust.isReplaceDefaults()) {
+                sb.append(" replaceDefaults=\"true\"");
+            }
+            sb.append(">\n");
+            for (Map.Entry<String, Set<String>> entry : senderTrust
+                .getBrands()
+                .entrySet()) {
+                sb.append("        <brand name=\"")
+                    .append(xmlEscape(entry.getKey()))
+                    .append("\">")
+                    .append(xmlEscape(String.join(",", entry.getValue())))
+                    .append("</brand>\n");
+            }
+            sb.append("    </senderTrust>\n");
         }
         if (config.getPrompts() != null && !config.getPrompts().isEmpty()) {
             sb.append("    <prompts>\n");

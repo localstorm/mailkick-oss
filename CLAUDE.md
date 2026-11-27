@@ -39,7 +39,7 @@ mailkick-model  ←  mailkick-jmap  ←  mailkick-rules  ←  mailkick-agent  �
 | Module | Purpose |
 |---|---|
 | `mailkick-model` | Shared data model (`Email`, `Rule`, `LogEntry`, `MailKickConfig`), DynamoDB repositories (`RulesDdbRepository`, `LogDdbRepository`), S3 config loader |
-| `mailkick-jmap` | FastMail JMAP client — SSE push listener, 60s fallback poller, email fetch/normalise/move, triage worker |
+| `mailkick-jmap` | FastMail JMAP client — SSE push listener, 60s fallback poller, email fetch/normalise/move, sender-domain trust scoring, triage worker |
 | `mailkick-rules` | Rules engine — DynamoDB lookup (exact sender → domain fallback), rule execution via JMAP |
 | `mailkick-agent` | Anthropic SDK wrapper, tool registry, all tool implementations, media feed client, activity logger, digest runner |
 | `mailkick-server` | Spring Boot entry point, pipeline orchestrator, `/health` endpoint |
@@ -51,7 +51,7 @@ mailkick-model  ←  mailkick-jmap  ←  mailkick-rules  ←  mailkick-agent  �
 1. **Signal intake** — SSE push (`EventSourceListener`) and 60s poll (`TriagePoller`) both enqueue email IDs onto a shared in-memory queue. They never process emails directly.
 2. **Worker** — single-threaded `TriageWorker` dequeues IDs and re-checks each email's current mailbox; emails no longer in Triage are silently skipped (idempotency).
 3. **Rules check** — `RulesChecker` does exact-sender then domain lookup in DynamoDB `mailkick.rules`. A match bypasses the LLM entirely.
-4. **LLM reasoning** — `AnthropicAgent` sends a normalised XML document (metadata + CDATA Markdown body) to the Anthropic model. Single-turn: the model returns all tool calls in one response.
+4. **LLM reasoning** — `AnthropicAgent` sends a normalised XML document (metadata, authentication results, `senderTrustScore`, CDATA Markdown body) to the Anthropic model. Single-turn: the model returns all tool calls in one response.
 5. **Tool execution** — `ToolExecutor` runs the tools in order: `move_to_folder`, `archive`, `spam`, `trash`, `mark_as_read`, `mark_as_unread`, `add_rule`, `remove_rule`, `submit_to_media_feed`.
 6. **Finalise** — if no move tool was called, email goes to Inbox unread. Read/unread state is driven by `markUnread` patterns in the S3 config before every move.
 
@@ -59,7 +59,7 @@ mailkick-model  ←  mailkick-jmap  ←  mailkick-rules  ←  mailkick-agent  �
 
 ### Configuration
 
-Runtime configuration is an XML file stored in S3 (bucket + key from env vars baked into the image). Reloaded every 5 minutes. Key fields: `model`, `timezone`, `maxEmailSizeTokens`, `defaultPromptName`, `triageFolder`, `spamFolder`, `markUnread`, `prompts` (named map), `digestTime`, `digestSenderAddress`, `autoSpam`.
+Runtime configuration is an XML file stored in S3 (bucket + key from env vars baked into the image). Reloaded every 5 minutes. Key fields: `model`, `timezone`, `maxEmailSizeTokens`, `defaultPromptName`, `triageFolder`, `spamFolder`, `markUnread`, `prompts` (named map), `senderTrust` (brand allowlist), `digestTime`, `digestSenderAddress`, `autoSpam`.
 
 ### AWS infrastructure
 

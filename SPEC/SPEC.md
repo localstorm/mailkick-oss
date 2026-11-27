@@ -342,6 +342,7 @@ Before any LLM call, each email is normalised into a two-document XML structure.
 | `inReplyTo` | `In-Reply-To` header |
 | `threadSize` | Number of emails in the same JMAP thread; `1` means no prior messages |
 | `dkim` / `spf` / `dmarc` | Parsed from `Authentication-Results` header (added by FastMail); fetched via JMAP `header:Authentication-Results:asText`; defaults to `none` if absent |
+| `senderTrustScore` | Heuristic sender-domain trust score (`0` or higher), or `unknown` when the lookup failed; computed from public data before the LLM call |
 
 **Body extraction — always produces Markdown:**
 1. **Plain text part** — used as-is (plain text is valid Markdown)
@@ -382,6 +383,7 @@ The `<attachments>` element is omitted entirely when no attachments are present.
         <dkim>pass|fail|none</dkim>
         <spf>pass|fail|softfail|none</spf>
         <dmarc>pass|fail|none</dmarc>
+        <senderTrustScore>0</senderTrustScore>
       </authentication>
       <attachments>
         <documents>application/pdf, text/csv</documents>
@@ -400,6 +402,37 @@ The `<attachments>` element is omitted entirely when no attachments are present.
 ```
 
 The `<attachments>` element is omitted entirely when no attachments are present. The full document is passed as a `text` content block in the Anthropic API `user` message.
+
+---
+
+## Sender Domain Trust Score
+
+Every normalised email carries a `senderTrustScore` alongside its SPF, DKIM, and DMARC results. The score is computed for the sender's domain using the heuristic described in the `domain-trust` method (wiki page `agent_space:security_workspace:domain_trust`). It is a triage signal, not a probability.
+
+**Sources:** RDAP (registration date), DNS (A/AAAA, MX, SPF, DMARC, MX PTR), TLS (leaf certificate), Certificate Transparency (certspotter), Google Safe Browsing transparency, AlienVault OTX, and HTTP probes with desktop and mobile user agents.
+
+**Thresholds:** the scorer emits only a numeric score; it does not assign a verdict. Higher scores indicate greater risk, and any interpretation of the score (for example routing thresholds) belongs to consumers such as the triage prompt or code that inspects the score.
+
+Signals such as the local blocklist, brand impersonation, and Google Safe Browsing "unsafe" contribute large point values. Sender domains that resolve to non-public addresses — including private, loopback, link-local/metadata, CGNAT/Tailscale `100.64.0.0/10`, and IPv6 ULA — are treated like raw IP addresses and are not probed. Probe connections and redirects are also DNS-pinned and rejected if they resolve to a non-public address.
+
+**Failure handling:** if the check cannot produce a score, it is retried up to 5 times with a 10-second pause between attempts. After that the email is processed normally with `<senderTrustScore>unknown</senderTrustScore>`. Results are cached in memory by sender domain for 24 hours; failed lookups are cached for 5 minutes to avoid repeated external calls.
+
+**Blocklist:** `mailkick-jmap/src/main/resources/domain-trust-blocklist`, optionally extended by a file named in the `DOMAIN_TRUST_BLOCKLIST` environment variable.
+
+**Brand allowlist (S3 config):**
+
+```xml
+<senderTrust replaceDefaults="false">
+    <brand name="interactivebrokers">interactivebrokers.com,ibkr.com,interactivebrokers.ca,interactivebrokers.co.uk</brand>
+    <brand name="examplebank">examplebank.com,examplebank.ca</brand>
+</senderTrust>
+```
+
+- Each `<brand>` contains a comma-separated list of legitimate registrable domains for that brand.
+- The built-in list contains 20 brands / 28 domains and is defined in `BrandMatcher.buildBrands()`.
+- By default, configured brands are merged with the built-in defaults; a configured brand with the same name overrides the default entry.
+- Set `replaceDefaults="true"` to use only the configured brands.
+- The allowlist only suppresses brand-impersonation and related OTX/redirect penalties. It does **not** bypass age, DNS, TLS, DMARC, or local-blocklist signals, and it does not change the SPF/DKIM/DMARC results.
 
 ---
 

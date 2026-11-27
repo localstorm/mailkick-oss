@@ -48,6 +48,9 @@ public final class MailKickConfig {
     @JsonProperty("autoClean")
     private co.kuznetsov.mailkick.model.AutoCleanConfig autoClean;
 
+    @JsonProperty("senderTrust")
+    private SenderTrustConfig senderTrust;
+
     @JsonProperty("returnSentToInbox")
     private boolean returnSentToInbox;
 
@@ -423,6 +426,25 @@ public final class MailKickConfig {
      */
     public boolean isAutoCleanEnabled() {
         return autoClean != null;
+    }
+
+    /**
+     * Returns the sender-domain trust configuration, or {@code null} when the
+     * built-in defaults should be used.
+     *
+     * @return sender trust config, or {@code null}
+     */
+    public SenderTrustConfig getSenderTrust() {
+        return senderTrust;
+    }
+
+    /**
+     * Sets the sender-domain trust configuration.
+     *
+     * @param senderTrust sender trust config, or {@code null}
+     */
+    public void setSenderTrust(SenderTrustConfig senderTrust) {
+        this.senderTrust = senderTrust;
     }
 
     /**

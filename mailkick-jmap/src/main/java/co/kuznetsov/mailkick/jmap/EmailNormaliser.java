@@ -1,6 +1,9 @@
 package co.kuznetsov.mailkick.jmap;
 
+import co.kuznetsov.mailkick.jmap.trust.DomainTrustScorer;
 import co.kuznetsov.mailkick.model.Email;
+import co.kuznetsov.mailkick.model.MailKickConfig;
+import co.kuznetsov.mailkick.model.SenderTrustConfig;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.furstenheim.CopyDown;
 import java.util.ArrayList;
@@ -161,9 +164,36 @@ public final class EmailNormaliser {
      * The body is wrapped in a CDATA section to preserve its content verbatim.
      *
      * @param email the normalised email to serialise
-     * @return an XML string encoding the email's metadata, authentication results, and body
+     * @return an XML string encoding the email's metadata, authentication results, sender-domain
+     *         trust score, and body
      */
     public static String toXml(Email email) {
+        return toXml(email, null);
+    }
+
+    /**
+     * Builds an XML document string representing the given {@link Email} for LLM consumption,
+     * using the sender-trust brand allowlist from the supplied config.
+     * The body is wrapped in a CDATA section to preserve its content verbatim.
+     *
+     * @param email  the normalised email to serialise
+     * @param config current MailKick config, or {@code null} to use default brand protection
+     * @return an XML string encoding the email's metadata, authentication results, sender-domain
+     *         trust score, and body
+     */
+    public static String toXml(Email email, MailKickConfig config) {
+        SenderTrustConfig senderTrust = config == null
+            ? null
+            : config.getSenderTrust();
+        int senderTrustScore = resolveSenderTrustScore(
+            email.getFrom(),
+            senderTrust
+        );
+        String senderTrustScoreText =
+            senderTrustScore == DomainTrustScorer.UNKNOWN_SCORE
+                ? "unknown"
+                : Integer.toString(senderTrustScore);
+
         StringBuilder sb = new StringBuilder();
         sb.append("<documents>\n");
 
@@ -205,6 +235,9 @@ public final class EmailNormaliser {
         sb.append("        <dkim>").append(xmlEscape(email.getDkim())).append("</dkim>\n");
         sb.append("        <spf>").append(xmlEscape(email.getSpf())).append("</spf>\n");
         sb.append("        <dmarc>").append(xmlEscape(email.getDmarc())).append("</dmarc>\n");
+        sb.append("        <senderTrustScore>")
+            .append(senderTrustScoreText)
+            .append("</senderTrustScore>\n");
         sb.append("      </authentication>\n");
         appendAttachmentsXml(sb, email);
         sb.append("    </content>\n");
@@ -220,6 +253,22 @@ public final class EmailNormaliser {
 
         sb.append("</documents>");
         return sb.toString();
+    }
+
+    private static int resolveSenderTrustScore(
+        String from,
+        SenderTrustConfig senderTrust
+    ) {
+        try {
+            return DomainTrustScorer.scoreAddress(from, senderTrust);
+        } catch (RuntimeException e) {
+            LOG.warn(
+                "senderTrustScore lookup failed for {}: {}",
+                from,
+                e.getMessage()
+            );
+            return DomainTrustScorer.UNKNOWN_SCORE;
+        }
     }
 
     private static String extractFirstEmail(JsonNode addressArray) {

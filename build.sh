@@ -35,6 +35,23 @@ cd "$SCRIPT_DIR"
 mvn clean package -DskipTests
 
 # ── Fetch secrets from Secrets Manager ────────────────────────────────────────
+# ── Security scan gate ────────────────────────────────────────────────────────
+# Runs before any real secret is fetched, so a vulnerable image never reaches
+# the deploy host and no credential is read on a failed build. The scan builds
+# its own throwaway context from placeholder values. Set SKIP_SECURITY_SCAN=1 to
+# bypass once (do not make that the habit).
+if [ "${SKIP_SECURITY_SCAN:-0}" = "1" ]; then
+    echo "==> WARNING: SKIP_SECURITY_SCAN=1 - skipping the CVE gate"
+else
+    echo "==> Scanning image for CVEs..."
+    if ! "$SCRIPT_DIR/security-scan.sh"; then
+        echo ""
+        echo "ERROR: security scan failed - image NOT built and NOT deployed."
+        echo "       Fix the findings above, or re-run with SKIP_SECURITY_SCAN=1 to override."
+        exit 1
+    fi
+fi
+
 echo "==> Fetching secrets from AWS Secrets Manager (secret: $MAILKICK_SECRET_NAME)..."
 SECRET_JSON=$(aws secretsmanager get-secret-value \
     --secret-id "$MAILKICK_SECRET_NAME" \

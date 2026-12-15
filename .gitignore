@@ -6,6 +6,9 @@
 *.log
 build.properties
 
+# Local CA certificates
+localstorm-ca/
+
 # Maven
 target/
 

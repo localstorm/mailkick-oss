@@ -10,3 +10,8 @@ CONFIG_S3_KEY=
 
 # Optional integration: full URL of the media feed submit endpoint (used as-is)
 MEDIA_FEED_URL=
+
+# Optional: local path/glob to CA certificate .pem files to bake into the image
+# (e.g. CA_CERTS_PATH=localstorm-ca/*). They are copied to /ca-certs and the
+# runtime CA_CERTS_PATH env var is set to /ca-certs. Leave empty to skip.
+CA_CERTS_PATH=

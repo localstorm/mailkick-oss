@@ -21,7 +21,7 @@ mvn verify -DskipTests
 ./run.sh
 ```
 
-`build.properties` must exist (copy from `build.properties.template`) before running `build.sh`. It supplies `AWS_REGION`, `MAILKICK_SECRET_NAME`, `CONFIG_S3_BUCKET`, `CONFIG_S3_KEY`, and `MEDIA_FEED_URL`.
+`build.properties` must exist (copy from `build.properties.template`) before running `build.sh`. It supplies `AWS_REGION`, `MAILKICK_SECRET_NAME`, `CONFIG_S3_BUCKET`, `CONFIG_S3_KEY`, and optionally `MEDIA_FEED_URL` and `CA_CERTS_PATH`.
 
 ## Architecture
 
@@ -65,7 +65,7 @@ Runtime configuration is an XML file stored in S3 (bucket + key from env vars ba
 
 ### Custom CA certificates
 
-`mailkick-ca` (`CertificateReader`) loads `.pem` files from the directory or single PEM file named by `CA_CERTS_PATH` (unset/empty by default). `OkHttpClients` in `mailkick-agent` merges those certificates with the JDK default CAs for `MediaFeedClient` and `A2aClient`.
+`mailkick-ca` (`CertificateReader`) loads `.pem` files from the directory or single PEM file named by `CA_CERTS_PATH` (unset/empty by default). At build time, setting `CA_CERTS_PATH` in `build.properties` stages matching local `.pem` files into `/ca-certs` in the image and exports runtime `CA_CERTS_PATH=/ca-certs`. `OkHttpClients` in `mailkick-agent` merges those certificates with the JDK default CAs for `MediaFeedClient` and `A2aClient`.
 
 ### AWS infrastructure
 

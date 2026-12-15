@@ -511,11 +511,13 @@ Wire-format details are encapsulated behind the `A2aDialect` interface; `A2aClie
 
 Outbound Media Feed and A2A HTTP clients use a merged TLS trust store: the standard JDK CA certificates plus any custom CA certificates configured at runtime through the `CA_CERTS_PATH` environment variable.
 
-| Variable | Default | Description |
-|---|---|---|
-| `CA_CERTS_PATH` | empty | Path to a directory containing `.pem` files or to a single PEM file with custom CA certificates. |
+| Setting | Stage | Default | Description |
+|---|---|---|---|
+| `CA_CERTS_PATH` | `build.properties` | empty | Local build-host path, directory, or glob to `.pem` files (e.g. `localstorm-ca/*`). Matching PEM files are copied to `/ca-certs` in the image. |
+| `CA_CERTS_PATH` | image runtime env | empty (or `/ca-certs` when baked) | Path to a directory containing `.pem` files or to a single PEM file with custom CA certificates. |
 
-- Certificates are loaded by the `mailkick-ca` module (`CertificateReader`) and are not bundled in the repository or Docker image.
+- Certificates are loaded by the `mailkick-ca` module (`CertificateReader`) and are not bundled in the repository.
+- At build time, if `CA_CERTS_PATH` is set in `build.properties`, matching `.pem` files are placed in `/ca-certs` in the image and `credentials.sh` exports `CA_CERTS_PATH=/ca-certs`.
 - When `CA_CERTS_PATH` is unset or blank, only the JDK default trust store is used.
 - A directory path loads every `.pem` file directly inside it; a file path loads that PEM file.
 - If the configured path is missing or contains an invalid certificate, HTTP client initialization fails fast.
@@ -547,11 +549,12 @@ All four keys are stored in a **single AWS Secrets Manager secret** as a JSON ob
 
 - `build.sh` at project root orchestrates the full build:
   1. Reads `build.properties` for configuration (secret names, AWS region, etc.)
-  2. Runs `mvn clean package -DskipTests`
-  3. Retrieves secrets from AWS Secrets Manager
-  4. Generates `credentials.sh` and embeds it into the Docker build context
-  5. Builds Docker image `mailkick:latest` in the local Docker daemon
-  6. Removes intermediate `credentials.sh`
+  2. Stages any `.pem` files matching `CA_CERTS_PATH` for `/ca-certs`
+  3. Runs `mvn clean package -DskipTests`
+  4. Retrieves secrets from AWS Secrets Manager
+  5. Generates `credentials.sh` and embeds it into the Docker build context
+  6. Builds Docker image `mailkick:latest` in the local Docker daemon
+  7. Removes intermediate `credentials.sh`
 - Docker base image: **Amazon Corretto 21**
 - Does not export an image archive to disk
 
@@ -781,9 +784,9 @@ Spring Boot application entry point. Contains:
 
 ### `mailkick-docker`
 Docker build context. Contains:
-- `Dockerfile` — Amazon Corretto 21 base, adds JAR + `credentials.sh` + `launch.sh`
+- `Dockerfile` — adds JAR + `credentials.sh` + `launch.sh` + optional `/ca-certs`
 - `scripts/launch.sh` — sources `credentials.sh`, runs `java -jar /app.jar`
-- `download/` — staging area populated by `build.sh` (gitignored)
+- `download/` — staging area populated by `build.sh`, including `ca-certs/` when `CA_CERTS_PATH` is set (gitignored)
 
 ---
 

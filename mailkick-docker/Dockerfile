@@ -7,6 +7,7 @@ RUN apk upgrade --no-cache
 ADD download/mailkick-server-1.0.0-SNAPSHOT.jar /app.jar
 ADD download/credentials.sh /
 ADD download/launch.sh /
+COPY download/ca-certs/ /ca-certs/
 
 RUN chmod +x /launch.sh /credentials.sh
 

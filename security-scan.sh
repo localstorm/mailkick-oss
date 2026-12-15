@@ -69,7 +69,7 @@ podman info >/dev/null 2>&1 || fail "podman not usable as $(id -un)"
 COMMIT=$(cd "$REPO_DIR" && git rev-parse --short HEAD 2>/dev/null || echo unknown)
 log "podman $(podman --version | awk '{print $3}') rootless user=$(id -un) commit=$COMMIT"
 
-rm -rf "$WORK" && mkdir -p "$WORK/context/download"
+rm -rf "$WORK" && mkdir -p "$WORK/context/download/ca-certs"
 
 # ── Build the jar ────────────────────────────────────────────────────────────
 if [ "$NO_BUILD" = "1" ]; then

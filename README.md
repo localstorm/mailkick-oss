@@ -124,6 +124,7 @@ cp build.properties.template build.properties
 | `CONFIG_S3_BUCKET` | S3 bucket name where the agent config XML lives |
 | `CONFIG_S3_KEY` | S3 object key of the agent config XML (e.g. `config/agent-config.xml`) |
 | `MEDIA_FEED_URL` | *(optional)* Full URL of the media feed submit endpoint (used as-is, no path appended); required if `submit_to_media_feed` is enabled for any prompt via `extraTools` |
+| `CA_CERTS_PATH` | *(optional)* Local build-host path, directory, or glob to CA certificate `.pem` files (e.g. `localstorm-ca/*`) to bake into `/ca-certs` in the image; sets the runtime `CA_CERTS_PATH=/ca-certs` env var. Leave empty to skip. |
 
 ### 2. Run the build
 
@@ -133,10 +134,11 @@ cp build.properties.template build.properties
 
 This will:
 1. Run `mvn clean package -DskipTests`
-2. Fetch secrets from Secrets Manager using your local AWS credentials
-3. Generate a `credentials.sh` file and embed it into the Docker image
-4. Build the image tagged `mailkick:latest` in the local Docker daemon
-5. Remove the intermediate `credentials.sh`
+2. Stage any CA certificates matching `CA_CERTS_PATH` for `/ca-certs`
+3. Fetch secrets from Secrets Manager using your local AWS credentials
+4. Generate a `credentials.sh` file and embed it into the Docker image (including `CA_CERTS_PATH=/ca-certs` when certificates were staged)
+5. Build the image tagged `mailkick:latest` in the local Docker daemon
+6. Remove the intermediate `credentials.sh`
 
 The resulting `mailkick:latest` image is self-contained — no environment variables are needed at runtime. No image archive is exported to disk.
 
@@ -194,7 +196,15 @@ All credentials are stored as a single JSON object in AWS Secrets Manager. The s
 
 ## Custom CA Certificates
 
-By default, MailKick trusts the standard JDK CA certificates. To trust additional private CA certificates, mount them into the container and set `CA_CERTS_PATH`:
+By default, MailKick trusts the standard JDK CA certificates. To trust additional private CA certificates, set `CA_CERTS_PATH` in `build.properties` to a local directory, file, or glob of `.pem` files:
+
+```properties
+CA_CERTS_PATH=localstorm-ca/*
+```
+
+During `./build.sh`, the matching `.pem` files are copied to `/ca-certs` in the image and `CA_CERTS_PATH=/ca-certs` is set in the image's runtime environment. Leave it empty to skip baking certificates.
+
+Alternatively, for a runtime-mounted certificate path without rebuilding, pass it to the container:
 
 ```sh
 docker run -d \
@@ -208,4 +218,4 @@ docker run -d \
 
 - `CA_CERTS_PATH` may point to a directory containing `.pem` files or to a single PEM file.
 - When unset or empty (the default), no custom certificates are loaded.
-- Custom certificates are merged with the JDK default CAs for the Media Feed and A2A HTTP clients. No certificates are bundled in the repository or image.
+- Custom certificates are merged with the JDK default CAs for the Media Feed and A2A HTTP clients. No certificates are bundled in the repository.

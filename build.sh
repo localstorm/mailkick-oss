@@ -4,6 +4,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DOCKER_DIR="$SCRIPT_DIR/mailkick-docker"
 DOWNLOAD_DIR="$DOCKER_DIR/download"
+cd "$SCRIPT_DIR"
 
 # ── Validate build.properties ──────────────────────────────────────────────────
 if [ ! -f "$SCRIPT_DIR/build.properties" ]; then
@@ -28,9 +29,42 @@ require_prop MAILKICK_SECRET_NAME
 require_prop CONFIG_S3_BUCKET
 require_prop CONFIG_S3_KEY
 
+# ── Stage optional CA certificates ────────────────────────────────────────────
+CA_CERTS_STAGE_DIR="$DOWNLOAD_DIR/ca-certs"
+rm -rf "$CA_CERTS_STAGE_DIR"
+mkdir -p "$CA_CERTS_STAGE_DIR"
+CA_CERTS_BAKED=0
+
+if [ -n "${CA_CERTS_PATH:-}" ]; then
+    echo "==> Staging CA certificates from $CA_CERTS_PATH..."
+    cert_pattern="$CA_CERTS_PATH"
+    if [ -d "$CA_CERTS_PATH" ]; then
+        cert_pattern="$CA_CERTS_PATH/*.pem"
+    fi
+    matched_certs=0
+    for cert_file in $cert_pattern; do
+        if [ -f "$cert_file" ]; then
+            case "$cert_file" in
+                *.pem|*.PEM)
+                    cp "$cert_file" "$CA_CERTS_STAGE_DIR/"
+                    matched_certs=$((matched_certs + 1))
+                    ;;
+                *)
+                    echo "WARNING: skipping non-PEM file: $cert_file"
+                    ;;
+            esac
+        fi
+    done
+    if [ "$matched_certs" -eq 0 ]; then
+        echo "ERROR: CA_CERTS_PATH did not match any .pem files: $CA_CERTS_PATH"
+        exit 1
+    fi
+    CA_CERTS_BAKED=1
+    echo "    Staged $matched_certs CA certificate(s)"
+fi
+
 # ── Maven build ────────────────────────────────────────────────────────────────
 echo "==> Building MailKick..."
-cd "$SCRIPT_DIR"
 mvn clean package -DskipTests
 
 # ── Fetch secrets from Secrets Manager ────────────────────────────────────────
@@ -74,6 +108,7 @@ AWS_REGION="$AWS_REGION" \
 CONFIG_S3_BUCKET="$CONFIG_S3_BUCKET" \
 CONFIG_S3_KEY="$CONFIG_S3_KEY" \
 MEDIA_FEED_URL="${MEDIA_FEED_URL:-}" \
+CA_CERTS_BAKED="$CA_CERTS_BAKED" \
 python3 << 'PYEOF'
 import os, json, shlex
 
@@ -97,6 +132,9 @@ lines = [
 media_feed_url = os.environ.get("MEDIA_FEED_URL", "")
 if media_feed_url:
     lines.append(export_line("MEDIA_FEED_URL", media_feed_url))
+
+if os.environ.get("CA_CERTS_BAKED") == "1":
+    lines.append(export_line("CA_CERTS_PATH", "/ca-certs"))
 
 with open(os.environ["CREDENTIALS_FILE"], "w") as f:
     f.write("\n".join(lines) + "\n")

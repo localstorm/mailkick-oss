@@ -17,7 +17,12 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Sends JSON POST requests to a configurable endpoint. No authentication is required.
  * The target URL is supplied either directly via the constructor or read from the
- * {@code MEDIA_FEED_URL} environment variable via {@link #fromEnv()}.</p>
+ * {@code MEDIA_FEED_URL} environment variable via {@link #fromEnv()}. The configured
+ * URL is used as-is as the complete submit endpoint; no path is appended.</p>
+ *
+ * <p>The HTTP client uses a merged TLS trust store that combines the JDK default CAs with
+ * any custom CA certificates loaded from the path configured by the {@code CA_CERTS_PATH}
+ * environment variable.</p>
  */
 public class MediaFeedClient {
 
@@ -29,17 +34,17 @@ public class MediaFeedClient {
         MediaFeedClient.class
     );
 
+    private static final OkHttpClient SHARED_HTTP_CLIENT = OkHttpClients.create();
+
     private final String mediaFeedUrl;
-    private final OkHttpClient httpClient;
 
     /**
-     * Constructs a {@code MediaFeedClient} targeting the given URL.
+     * Constructs a {@code MediaFeedClient} targeting the given full endpoint URL.
      *
-     * @param mediaFeedUrl the base URL of the media feed service endpoint
+     * @param mediaFeedUrl the full URL of the media feed submit endpoint
      */
     public MediaFeedClient(String mediaFeedUrl) {
         this.mediaFeedUrl = mediaFeedUrl;
-        this.httpClient = new OkHttpClient();
     }
 
     /**
@@ -60,19 +65,22 @@ public class MediaFeedClient {
     }
 
     /**
-     * Submits the given text to the media feed service with the specified compression factor.
+     * Submits the given text to the media feed service.
      *
-     * <p>Serialises the arguments as a JSON object and POSTs it to the configured endpoint.
-     * Throws {@link IOException} if the server responds with a non-successful HTTP status.</p>
+     * <p>Serialises the arguments as a JSON object and POSTs it to the configured full
+     * endpoint URL. Throws {@link IOException} if the server responds with a non-successful
+     * HTTP status.</p>
      *
-     * @param text               the text content to submit
-     * @param compressionFactor  the compression factor hint to include in the request payload
+     * @param channelName  the target channel name in the feed
+     * @param title        the title for the submitted entry
+     * @param text         the text content to submit
      * @throws IOException if the HTTP call fails or the server returns a non-2xx response
      */
-    public void submit(String text, int compressionFactor) throws IOException {
+    public void submit(String channelName, String title, String text) throws IOException {
         ObjectNode body = JsonUtil.OBJECT_MAPPER.createObjectNode();
+        body.put("channelName", channelName);
+        body.put("title", title);
         body.put("text", text);
-        body.put("compressionFactor", compressionFactor);
         String json = JsonUtil.OBJECT_MAPPER.writeValueAsString(body);
 
         RequestBody requestBody = RequestBody.create(JSON, json);
@@ -81,7 +89,7 @@ public class MediaFeedClient {
             .post(requestBody)
             .build();
 
-        try (Response response = httpClient.newCall(request).execute()) {
+        try (Response response = SHARED_HTTP_CLIENT.newCall(request).execute()) {
             if (!response.isSuccessful()) {
                 ResponseBody responseBody = response.body();
                 if (responseBody != null) {
@@ -94,8 +102,9 @@ public class MediaFeedClient {
         }
 
         LOG.info(
-            "Submitted to media feed: compressionFactor={}, textLength={}",
-            compressionFactor,
+            "Submitted to media feed: channel={}, title={}, textLength={}",
+            channelName,
+            title,
             text.length()
         );
     }

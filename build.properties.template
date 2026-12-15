@@ -8,5 +8,5 @@ MAILKICK_SECRET_NAME=
 CONFIG_S3_BUCKET=
 CONFIG_S3_KEY=
 
-# Optional integration: Media feed REST API URL
+# Optional integration: full URL of the media feed submit endpoint (used as-is)
 MEDIA_FEED_URL=

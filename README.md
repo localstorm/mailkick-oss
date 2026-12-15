@@ -35,9 +35,32 @@ The set of tools available to the LLM depends on the calling context.
 
 | Tool | Effect | Prerequisite |
 |---|---|---|
-| `submit_to_media_feed` | POST normalised body as plain text to the media feed service | `MEDIA_FEED_URL` set at build time |
+| `submit_to_media_feed` | Strip Markdown from body, POST plain text + email subject as title to the media feed service; channel name provided by prompt | `MEDIA_FEED_URL` (full endpoint URL) set at build time |
+| `a2a-delegate` | Send the provided text to a named A2A agent and log the reply; a failed delegation fails the email | `<a2a>` block in the S3 config with at least one `<agent>` |
 
 To enable an extra tool for a prompt, add `extraTools="<name>"` to its `<prompt>` element. To block a standard tool from a prompt, add `disallowTools="<name>"`. Unknown tool names in either attribute cause a config validation failure. See [`SPEC/SPEC.md`](SPEC/SPEC.md) for details.
+
+### A2A delegation
+
+MailKick can delegate text to remote agents over the Agent-to-Agent (A2A) protocol. Agents are declared in the S3 config and addressed by name from the `a2a-delegate` extra tool:
+
+```xml
+<a2a>
+    <agent name="zero" version="0.3" transport="jsonrpc">
+        <url>https://zero.kuznetsov.co/a2a/t-TOKEN</url>
+    </agent>
+</a2a>
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `name` (attribute) | Yes | Unique name referenced by the `a2a-delegate` tool |
+| `url` (element) | Yes | JSON-RPC endpoint URL (a credential token may be embedded in the path) |
+| `version` (attribute) | No | A2A wire-format version; only `0.3` (FastA2A / Agent Zero) is currently supported |
+| `transport` (attribute) | No | Transport binding; only `jsonrpc` is currently supported |
+| `token` (element) | No | If set, sent as `Authorization: Bearer` and `X-API-Key` headers |
+
+The `a2a-delegate` tool sends the text and polls the remote task to completion. Every invocation writes an activity-log entry with the agent name, the input text, and the outcome — `agent=<name> input=<text> state=<state> reply=<text>` on a terminal state, or `state=error reason=<reason>` for a missing/unknown agent or transport error. HTTP errors are retried indefinitely (like JMAP calls). A missing or unknown agent, a task timeout, or a remote task state other than `completed` fails the email: it is moved to Inbox (unread + flagged) and an `ERROR` entry is logged, matching how other processing failures are handled.
 
 ---
 
@@ -100,7 +123,7 @@ cp build.properties.template build.properties
 | `MAILKICK_SECRET_NAME` | Name (or ARN) of the Secrets Manager secret containing all five MailKick credentials |
 | `CONFIG_S3_BUCKET` | S3 bucket name where the agent config XML lives |
 | `CONFIG_S3_KEY` | S3 object key of the agent config XML (e.g. `config/agent-config.xml`) |
-| `MEDIA_FEED_URL` | *(optional)* Base URL of the media feed REST API; required if `submit_to_media_feed` is enabled for any prompt via `extraTools` |
+| `MEDIA_FEED_URL` | *(optional)* Full URL of the media feed submit endpoint (used as-is, no path appended); required if `submit_to_media_feed` is enabled for any prompt via `extraTools` |
 
 ### 2. Run the build
 
@@ -112,23 +135,14 @@ This will:
 1. Run `mvn clean package -DskipTests`
 2. Fetch secrets from Secrets Manager using your local AWS credentials
 3. Generate a `credentials.sh` file and embed it into the Docker image
-4. Build the image tagged `mailkick:latest`
-5. Save the image to `mailkick-docker/dist/mailkick.tar`
-6. Prompt you to delete the intermediate `credentials.sh`
+4. Build the image tagged `mailkick:latest` in the local Docker daemon
+5. Remove the intermediate `credentials.sh`
 
-The resulting `mailkick.tar` is a self-contained image — no environment variables are needed at runtime.
+The resulting `mailkick:latest` image is self-contained — no environment variables are needed at runtime. No image archive is exported to disk.
 
 ---
 
 ## Deploying
-
-### Transfer and load the image
-
-Copy `mailkick-docker/dist/mailkick.tar` to your server, then:
-
-```sh
-docker load -i mailkick.tar
-```
 
 ### Run the container
 
@@ -148,7 +162,7 @@ The application listens on port `8080`. Map it to any host port you prefer.
 curl http://localhost:8080/health
 ```
 
-Returns `200 OK` when all components (FastMail, Anthropic, DynamoDB, S3, Triage, ConfigFolders) are healthy. Returns `500` with a JSON body describing failing components if any have been unhealthy.
+Returns `200 OK` when all components (FastMail, Anthropic, DynamoDB, S3, Triage, ConfigFolders, A2A) are healthy. Returns `500` with a JSON body describing failing components if any have been continuously unhealthy for more than 5 minutes.
 
 ---
 
@@ -175,3 +189,23 @@ All credentials are stored as a single JSON object in AWS Secrets Manager. The s
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key (`sk-ant-...`) for LLM calls |
 | `AWS_ACCESS_KEY_ID` | Yes | IAM access key ID — must have DynamoDB read/write on `mailkick.rules` and `mailkick.log`, and S3 read on the config bucket (see [`SPEC/DDB.md`](SPEC/DDB.md) for exact IAM policy) |
 | `AWS_SECRET_ACCESS_KEY` | Yes | IAM secret key corresponding to `AWS_ACCESS_KEY_ID` |
+
+---
+
+## Custom CA Certificates
+
+By default, MailKick trusts the standard JDK CA certificates. To trust additional private CA certificates, mount them into the container and set `CA_CERTS_PATH`:
+
+```sh
+docker run -d \
+  --name mailkick \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -e CA_CERTS_PATH=/certs \
+  -v /path/to/ca-certs:/certs:ro \
+  mailkick:latest
+```
+
+- `CA_CERTS_PATH` may point to a directory containing `.pem` files or to a single PEM file.
+- When unset or empty (the default), no custom certificates are loaded.
+- Custom certificates are merged with the JDK default CAs for the Media Feed and A2A HTTP clients. No certificates are bundled in the repository or image.

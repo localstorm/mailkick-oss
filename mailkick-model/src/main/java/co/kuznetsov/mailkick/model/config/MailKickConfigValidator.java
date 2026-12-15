@@ -1,8 +1,10 @@
 package co.kuznetsov.mailkick.model.config;
 
+import co.kuznetsov.mailkick.model.A2aAgent;
 import co.kuznetsov.mailkick.model.MailKickConfig;
 import co.kuznetsov.mailkick.model.SenderTrustConfig;
 
+import java.net.URI;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
@@ -131,6 +133,30 @@ public final class MailKickConfigValidator {
             if (!config.getPrompts().containsKey(digestName)) {
                 throw new IllegalArgumentException(
                         "digestPromptName '" + digestName + "' not found in prompts map");
+            }
+        }
+
+        if (config.getA2a() != null && !config.getA2a().getAgents().isEmpty()) {
+            for (Map.Entry<String, A2aAgent> entry
+                    : config.getA2a().getAgents().entrySet()) {
+                String name = entry.getKey();
+                String url = entry.getValue().getUrl();
+                if (isBlank(url)) {
+                    throw new IllegalArgumentException(
+                            "a2a agent '" + name + "' url must not be blank");
+                }
+                try {
+                    URI uri = URI.create(url);
+                    String scheme = uri.getScheme();
+                    if (scheme == null
+                            || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+                        throw new IllegalArgumentException(
+                                "a2a agent '" + name + "' url must use http or https: " + url);
+                    }
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException(
+                            "a2a agent '" + name + "' has an invalid url: " + url, e);
+                }
             }
         }
 

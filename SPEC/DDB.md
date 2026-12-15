@@ -132,7 +132,7 @@ Items can be given a `ttl` attribute set to e.g. 30 days from `timestamp`, actin
   "from": "statements@bank.com",
   "subject": "January statement available",
   "action": "submit_to_media_feed",
-  "detail": "compressionFactor=5"
+  "detail": "channelName=news"
 }
 ```
 

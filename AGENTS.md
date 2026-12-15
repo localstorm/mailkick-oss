@@ -1,11 +1,11 @@
-# CLAUDE.md
+# AGENTS.md
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Build Commands
 
 ```sh
-# Full Docker build (fetches AWS secrets, builds image, saves to mailkick-docker/dist/mailkick.tar)
+# Full Docker build (fetches AWS secrets, builds local mailkick:latest image)
 ./build.sh
 
 # Maven compile + package only (no Docker, no secrets)
@@ -31,6 +31,7 @@ MailKick is an AI email agent for FastMail. It watches the **Triage** folder via
 
 ```
 mailkick-model  ←  mailkick-jmap  ←  mailkick-rules  ←  mailkick-agent  ←  mailkick-server
+mailkick-ca     ←  mailkick-agent
                                                                          ←  mailkick-dashboard (resources only)
 ```
 
@@ -39,6 +40,7 @@ mailkick-model  ←  mailkick-jmap  ←  mailkick-rules  ←  mailkick-agent  �
 | Module | Purpose |
 |---|---|
 | `mailkick-model` | Shared data model (`Email`, `Rule`, `LogEntry`, `MailKickConfig`), DynamoDB repositories (`RulesDdbRepository`, `LogDdbRepository`), S3 config loader |
+| `mailkick-ca` | Custom CA certificate loading from the path configured by `CA_CERTS_PATH` (empty by default; no bundled certificates) |
 | `mailkick-jmap` | FastMail JMAP client — SSE push listener, 60s fallback poller, email fetch/normalise/move, sender-domain trust scoring, triage worker |
 | `mailkick-rules` | Rules engine — DynamoDB lookup (exact sender → domain fallback), rule execution via JMAP |
 | `mailkick-agent` | Anthropic SDK wrapper, tool registry, all tool implementations, media feed client, activity logger, digest runner |
@@ -59,7 +61,11 @@ mailkick-model  ←  mailkick-jmap  ←  mailkick-rules  ←  mailkick-agent  �
 
 ### Configuration
 
-Runtime configuration is an XML file stored in S3 (bucket + key from env vars baked into the image). Reloaded every 5 minutes. Key fields: `model`, `timezone`, `maxEmailSizeTokens`, `defaultPromptName`, `triageFolder`, `spamFolder`, `markUnread`, `prompts` (named map), `senderTrust` (brand allowlist), `digestTime`, `digestSenderAddress`, `autoSpam`.
+Runtime configuration is an XML file stored in S3 (bucket + key from env vars baked into the image). Reloaded every 5 minutes. Key fields: `model`, `timezone`, `maxEmailSizeTokens`, `defaultPromptName`, `triageFolder`, `spamFolder`, `markUnread`, `prompts` (named map), `senderTrust` (brand allowlist), `digestTime`, `digestSenderAddress`, `autoSpam`, `a2a` (A2A delegation agents).
+
+### Custom CA certificates
+
+`mailkick-ca` (`CertificateReader`) loads `.pem` files from the directory or single PEM file named by `CA_CERTS_PATH` (unset/empty by default). `OkHttpClients` in `mailkick-agent` merges those certificates with the JDK default CAs for `MediaFeedClient` and `A2aClient`.
 
 ### AWS infrastructure
 

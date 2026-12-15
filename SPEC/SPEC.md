@@ -250,7 +250,8 @@ No tools. The digest LLM call is text-only (`generateText`) — the model return
 
 | Tool | Description |
 |---|---|
-| `submit_to_media_feed` | Strip Markdown from the normalised body to plain text, then POST to the media feed service with a compression factor specified by the agent prompt. Only available when `MEDIA_FEED_URL` is set at build time. |
+| `submit_to_media_feed` | Strip Markdown from the normalised body to plain text, then POST to the media feed service with the email subject as title and a channel name specified by the agent prompt. Only available when `MEDIA_FEED_URL` is set at build time. |
+| `a2a-delegate` | Delegate a text input to a named remote A2A agent, wait for the task to complete, and record the outcome in the activity log. Requires an `<a2a>` block with at least one `<agent>` in the S3 config. |
 
 Extra tools are not included in any prompt by default. To enable one for a specific prompt, add `extraTools="<comma-separated names>"` to its `<prompt>` element in the S3 config XML:
 
@@ -440,16 +441,84 @@ Signals such as the local blocklist, brand impersonation, and Google Safe Browsi
 
 The media feed is an existing external service with a simple REST API. MailKick calls it when the LLM invokes the `submit_to_media_feed` tool.
 
-**Request:** HTTP POST to the media feed server with:
+**Request:** HTTP POST to the configured `MEDIA_FEED_URL` (used as-is as the complete endpoint URL; no path is appended) with:
+- `channelName` — target channel name, as specified by the agent prompt
+- `title` — email subject
 - `text` — the normalised email body (Markdown) with formatting stripped to plain text
-- `compressionFactor` — integer compression ratio (e.g. `5` = summarise to 1/5th of original length), as instructed by the agent prompt
 
 **Configuration** (in `build.properties`, baked into the image at build time):
 - `CONFIG_S3_BUCKET` — S3 bucket containing the agent config file
 - `CONFIG_S3_KEY` — S3 object key of the agent config file
-- `MEDIA_FEED_URL` — base URL of the media feed REST API
+- `MEDIA_FEED_URL` — full URL of the media feed submit endpoint
 
 No authentication required.
+
+---
+
+## A2A Delegation
+
+MailKick can delegate text to remote agents over the Agent-to-Agent (A2A) protocol. The `a2a-delegate` tool sends a text input to a named remote agent (e.g. an Agent Zero instance), waits for the task to complete, and records the outcome in the activity log. A successful delegation is logged with the agent's reply; a failed delegation fails the email the same way as any other processing failure.
+
+### Configuration (in S3 XML config)
+
+```xml
+<a2a>
+    <agent name="zero" version="0.3" transport="jsonrpc">
+        <url>https://zero.kuznetsov.co/a2a/t-TOKEN</url>
+        <token>optional-bearer-token</token>
+    </agent>
+</a2a>
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `name` (attribute) | Yes | Unique agent name, referenced by the `a2a-delegate` tool. |
+| `url` (element) | Yes | JSON-RPC endpoint URL. A credential token may be embedded in the path (the Agent Zero pattern). |
+| `version` (attribute) | No | A2A wire-format version (default `0.3`). Only `0.3` (FastA2A / Agent Zero) is currently implemented. |
+| `transport` (attribute) | No | Transport binding (default `jsonrpc`). Only `jsonrpc` is currently implemented. |
+| `token` (element) | No | If present, sent as `Authorization: Bearer <token>` and `X-API-Key: <token>`. |
+
+An unknown `transport` or `version` value fails config validation at load time. Adding support for a new A2A server (e.g. the v1.0 member-name-discriminated format, or a gRPC binding) means adding a new `A2aDialect` implementation plus a corresponding `A2aVersion`/`A2aTransport` value — the tool contract and config schema stay the same.
+
+### The a2a-delegate tool
+
+The tool is an **extra tool** — opt-in per prompt via `extraTools="a2a-delegate"`. Its input schema is:
+
+- `agent` (string, required) — the configured agent name.
+- `input` (string, required) — the free-form text to send.
+
+On execution the tool:
+
+1. Resolves the agent name against the live config. A missing or unknown name throws a non-retryable failure.
+2. Sends the text via JSON-RPC `message/send` (a single `text` part), retrying HTTP errors indefinitely to survive a temporarily unreachable agent.
+3. Polls `tasks/get` every 2 seconds until the task reaches a terminal state (`completed`, `failed`, `canceled`, `rejected`, `input-required`, `auth-required`, `unknown`) or a 5-minute timeout.
+4. Writes an activity-log entry for every invocation — `action="a2a-delegate"`, `detail="agent=<name> input=<text> state=<state> reply=<text>"` — where `state` is the terminal state and `reply` is the agent's text. A missing or unknown agent, or a transport error/timeout, is logged as `state=error reason=<reason>` before failing.
+
+Any non-`completed` terminal state (or a task timeout) throws a `NonRetryableException`. This aborts the pipeline's retry loop and routes the email through the standard error fallback — moved to Inbox (unread + flagged) with an `ERROR` activity-log entry — exactly like any other processing failure. The `a2a-delegate` entry (with the input and reason) is still written before the failure propagates.
+
+### Protocol notes
+
+- **Transport:** JSON-RPC 2.0 over HTTPS (`Content-Type: application/json`).
+- **v0.3 wire format:** `kind`-discriminated parts (`{"kind":"text","text":"..."}`), camelCase fields (`messageId`, `contextId`), method names `message/send` and `tasks/get`.
+- **`message/send`** returns a task in `state="submitted"`; FastA2A-based servers never return the answer inline, so MailKick always polls `tasks/get`.
+- **Reply extraction:** the agent's reply is read from the last `role="agent"` message in the task `history` (falling back to `status.message.parts`).
+
+Wire-format details are encapsulated behind the `A2aDialect` interface; `A2aClient` handles HTTP, polling, and timeouts.
+
+---
+
+## Custom CA Certificates
+
+Outbound Media Feed and A2A HTTP clients use a merged TLS trust store: the standard JDK CA certificates plus any custom CA certificates configured at runtime through the `CA_CERTS_PATH` environment variable.
+
+| Variable | Default | Description |
+|---|---|---|
+| `CA_CERTS_PATH` | empty | Path to a directory containing `.pem` files or to a single PEM file with custom CA certificates. |
+
+- Certificates are loaded by the `mailkick-ca` module (`CertificateReader`) and are not bundled in the repository or Docker image.
+- When `CA_CERTS_PATH` is unset or blank, only the JDK default trust store is used.
+- A directory path loads every `.pem` file directly inside it; a file path loads that PEM file.
+- If the configured path is missing or contains an invalid certificate, HTTP client initialization fails fast.
 
 ---
 
@@ -481,10 +550,10 @@ All four keys are stored in a **single AWS Secrets Manager secret** as a JSON ob
   2. Runs `mvn clean package -DskipTests`
   3. Retrieves secrets from AWS Secrets Manager
   4. Generates `credentials.sh` and embeds it into the Docker build context
-  5. Builds Docker image (`mailkick`)
-  6. Saves image to `mailkick-docker/dist/mailkick.tar`
+  5. Builds Docker image `mailkick:latest` in the local Docker daemon
+  6. Removes intermediate `credentials.sh`
 - Docker base image: **Amazon Corretto 21**
-- Offers cleanup prompt after build (removes `credentials.sh` and intermediate files)
+- Does not export an image archive to disk
 
 ---
 
@@ -527,6 +596,7 @@ MailKick exposes a health endpoint intended to be monitored by FaceKick.
 | Anthropic API | Last LLM call failed or authentication rejected |
 | Triage | Email stuck in Triage failure loop (safety move-to-Inbox failed) |
 | ConfigFolders | A folder referenced in the config does not resolve to a real FastMail mailbox |
+| A2A | An A2A HTTP request to a delegate agent failed and has not recovered |
 
 A component is only considered unhealthy if its failure has persisted for more than **5 minutes**. Transient errors (e.g. a single failed API call) do not immediately affect health status. Once a component has been failing continuously for 5 minutes, the endpoint returns `500` until it recovers.
 
@@ -632,14 +702,14 @@ mailkick/
 ├── build.sh
 ├── run.sh
 ├── mailkick-model/                (core data model)
+├── mailkick-ca/                   (custom CA certificate loader)
 ├── mailkick-jmap/                 (FastMail JMAP client)
 ├── mailkick-rules/               (DynamoDB rules engine)
 ├── mailkick-agent/               (LLM agent, tools, email normalisation)
 ├── mailkick-server/              (Spring Boot app, health API)
 ├── mailkick-dashboard/           (Thymeleaf templates and static resources)
 └── mailkick-docker/              (Dockerfile, build context)
-    ├── download/                  (staging area for JAR + credentials.sh)
-    └── dist/                      (output: mailkick.tar)
+    └── download/                  (staging area for JAR + credentials.sh)
 ```
 
 ### `mailkick-model`
@@ -714,7 +784,6 @@ Docker build context. Contains:
 - `Dockerfile` — Amazon Corretto 21 base, adds JAR + `credentials.sh` + `launch.sh`
 - `scripts/launch.sh` — sources `credentials.sh`, runs `java -jar /app.jar`
 - `download/` — staging area populated by `build.sh` (gitignored)
-- `dist/` — output directory for `mailkick.tar` (gitignored)
 
 ---
 

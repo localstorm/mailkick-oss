@@ -7,7 +7,6 @@ import com.anthropic.models.messages.ContentBlock;
 import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.Tool;
-import com.anthropic.models.messages.ToolChoiceAny;
 import com.anthropic.models.messages.ToolUseBlock;
 import java.io.IOException;
 import java.io.InputStream;
@@ -96,22 +95,6 @@ public final class AnthropicAgent {
         String emailXml,
         List<Tool> tools
     ) throws IOException {
-        return process(config, promptName, emailXml, tools, false);
-    }
-
-    /**
-     * Like {@link #process(MailKickConfig, String, String, List)} but with optional
-     * {@code requireToolUse} to force the model to call at least one tool.
-     *
-     * @param requireToolUse when {@code true}, sets {@code tool_choice: {type: "any"}}
-     */
-    public List<ToolCall> process(
-        MailKickConfig config,
-        String promptName,
-        String emailXml,
-        List<Tool> tools,
-        boolean requireToolUse
-    ) throws IOException {
         String prompt = config.getPrompts().get(promptName);
         if (prompt == null) {
             throw new IllegalArgumentException(
@@ -126,9 +109,6 @@ public final class AnthropicAgent {
             .addUserMessage(emailXml);
         for (Tool tool : tools) {
             builder.addTool(tool);
-        }
-        if (requireToolUse) {
-            builder.toolChoice(ToolChoiceAny.builder().build());
         }
         MessageCreateParams params = builder.build();
 

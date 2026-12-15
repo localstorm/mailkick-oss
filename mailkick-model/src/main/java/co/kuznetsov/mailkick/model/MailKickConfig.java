@@ -48,6 +48,9 @@ public final class MailKickConfig {
     @JsonProperty("autoClean")
     private co.kuznetsov.mailkick.model.AutoCleanConfig autoClean;
 
+    @JsonProperty("a2a")
+    private A2aConfig a2a;
+
     @JsonProperty("senderTrust")
     private SenderTrustConfig senderTrust;
 
@@ -429,6 +432,19 @@ public final class MailKickConfig {
     }
 
     /**
+     * Returns the A2A delegation configuration, or {@code null} if not configured.
+     *
+     * @return a2a config, or {@code null}
+     */
+    public A2aConfig getA2a() {
+        return a2a;
+    }
+
+    public void setA2a(A2aConfig a2a) {
+        this.a2a = a2a;
+    }
+
+    /**
      * Returns the sender-domain trust configuration, or {@code null} when the
      * built-in defaults should be used.
      *
@@ -445,6 +461,15 @@ public final class MailKickConfig {
      */
     public void setSenderTrust(SenderTrustConfig senderTrust) {
         this.senderTrust = senderTrust;
+    }
+
+    /**
+     * Returns {@code true} if the A2A delegation feature is configured.
+     *
+     * @return {@code true} when at least one A2A agent is configured
+     */
+    public boolean isA2aEnabled() {
+        return a2a != null && a2a.isEnabled();
     }
 
     /**

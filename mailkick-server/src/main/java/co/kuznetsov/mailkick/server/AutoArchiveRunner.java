@@ -299,8 +299,7 @@ public final class AutoArchiveRunner {
             config,
             archivePromptName,
             emailXml,
-            archiveTools,
-            true
+            archiveTools
         );
 
         ToolCall moveCall = null;

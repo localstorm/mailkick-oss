@@ -10,5 +10,6 @@ public enum HealthComponent {
     ANTHROPIC,
     TRIAGE,
     MEDIA_FEED,
-    CONFIG_FOLDERS
+    CONFIG_FOLDERS,
+    A2A
 }

@@ -4,7 +4,6 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DOCKER_DIR="$SCRIPT_DIR/mailkick-docker"
 DOWNLOAD_DIR="$DOCKER_DIR/download"
-DIST_DIR="$DOCKER_DIR/dist"
 
 # ── Validate build.properties ──────────────────────────────────────────────────
 if [ ! -f "$SCRIPT_DIR/build.properties" ]; then
@@ -117,13 +116,8 @@ chmod +x "$DOWNLOAD_DIR/launch.sh"
 echo "==> Building Docker image..."
 docker build -t mailkick:latest "$DOCKER_DIR"
 
-# ── Save image ─────────────────────────────────────────────────────────────────
-IMAGE_TAR="$DIST_DIR/mailkick.tar"
-echo "==> Saving image to $IMAGE_TAR..."
-docker save mailkick:latest -o "$IMAGE_TAR"
-
 rm -f "$CREDENTIALS_FILE"
 
 echo ""
-echo "Build complete. Image saved to mailkick-docker/dist/mailkick.tar"
+echo "Build complete. Docker image mailkick:latest built."
 echo ""

@@ -29,6 +29,11 @@
         <folder retentionDays="30">Inbox/Unworthy</folder>
         <folder retentionDays="14">Inbox/Untrusted</folder>
     </autoClean>
+    <a2a>
+        <agent name="zero">
+            <url>https://zero.kuznetsov.co/a2a/t-YOUR_TOKEN</url>
+        </agent>
+    </a2a>
     <!-- Brand allowlist for sender-trust scoring. Omit this block to use the built-in defaults.
          Configured brands are merged with the defaults; set replaceDefaults="true" to replace them. -->
     <senderTrust replaceDefaults="false">
@@ -150,6 +155,7 @@ Actions you will see:
 - spam, trash, ERASE — disposed of
 - SPAM, TRASH — disposed of by a sender rule (no LLM involved)
 - submit_to_media_feed — sent to the media feed
+- a2a-delegate — delegated to a remote A2A agent
 - add_rule, remove_rule — sender rules were created or removed
 - MOVE_TO_FOLDER_NO_PROCESSING, MOVE_TO_FOLDER_WITH_PROCESSING — handled by a rule
 - OVERSIZE — email was too large to process, moved to Inbox flagged

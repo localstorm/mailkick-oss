@@ -1,5 +1,9 @@
 package co.kuznetsov.mailkick.model.config;
 
+import co.kuznetsov.mailkick.model.A2aAgent;
+import co.kuznetsov.mailkick.model.A2aConfig;
+import co.kuznetsov.mailkick.model.A2aTransport;
+import co.kuznetsov.mailkick.model.A2aVersion;
 import co.kuznetsov.mailkick.model.MailKickConfig;
 import co.kuznetsov.mailkick.model.SenderTrustConfig;
 import java.io.IOException;
@@ -194,6 +198,60 @@ public final class MailKickConfigXml {
                     new co.kuznetsov.mailkick.model.AutoCleanConfig();
                 autoClean.setFolders(folders);
                 config.setAutoClean(autoClean);
+            }
+
+            // Parse A2A delegation agents
+            NodeList a2aNodes = doc.getElementsByTagName("a2a");
+            if (a2aNodes.getLength() > 0) {
+                Element a2aEl = (Element) a2aNodes.item(0);
+                NodeList agentNodes = a2aEl.getElementsByTagName("agent");
+                Map<String, A2aAgent> agents =
+                    new LinkedHashMap<>();
+                for (int i = 0; i < agentNodes.getLength(); i++) {
+                    Element agentEl = (Element) agentNodes.item(i);
+                    String name = agentEl.getAttribute("name");
+                    String url = getChildText(agentEl, "url");
+                    if (name.isBlank() || url == null) {
+                        continue;
+                    }
+                    A2aAgent agent = new A2aAgent();
+                    agent.setName(name);
+                    agent.setUrl(url);
+
+                    String transportStr = agentEl.getAttribute("transport");
+                    if (!transportStr.isBlank()) {
+                        A2aTransport transport =
+                            A2aTransport.fromWireValue(transportStr);
+                        if (transport == null) {
+                            throw new IOException(
+                                "Unknown A2A transport '" + transportStr + "' for agent '" + name + "'");
+                        }
+                        agent.setTransport(transport);
+                    }
+
+                    String versionStr = agentEl.getAttribute("version");
+                    if (!versionStr.isBlank()) {
+                        A2aVersion version =
+                            A2aVersion.fromWireValue(versionStr);
+                        if (version == null) {
+                            throw new IOException(
+                                "Unknown A2A version '" + versionStr + "' for agent '" + name + "'");
+                        }
+                        agent.setVersion(version);
+                    }
+
+                    String token = getChildText(agentEl, "token");
+                    if (token != null) {
+                        agent.setToken(token);
+                    }
+
+                    agents.put(name, agent);
+                }
+                if (!agents.isEmpty()) {
+                    A2aConfig a2a = new A2aConfig();
+                    a2a.setAgents(agents);
+                    config.setA2a(a2a);
+                }
             }
 
             // Parse sender trust brand allowlist

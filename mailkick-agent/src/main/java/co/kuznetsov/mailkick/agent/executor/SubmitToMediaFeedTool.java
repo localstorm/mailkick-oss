@@ -17,7 +17,8 @@ import java.util.function.Consumer;
  *
  * <p>If the HTTP call fails, this tool retries every {@value #RETRY_DELAY_MS}ms until success,
  * blocking the triage worker. {@code onFailure} and {@code onSuccess} callbacks allow the caller
- * to surface health status to the media feed health component.</p>
+ * to surface health status to the {@link co.kuznetsov.mailkick.model.HealthComponent#MEDIA_FEED}
+ * health component.</p>
  */
 public class SubmitToMediaFeedTool implements ToolExecutor {
 
@@ -54,17 +55,19 @@ public class SubmitToMediaFeedTool implements ToolExecutor {
         InputSchema schema = InputSchema.builder()
             .type(JsonValue.from("object"))
             .properties(JsonValue.from(Map.of(
-                "compressionFactor", Map.of(
-                    "type", "integer",
-                    "description", "Compression ratio (e.g. 5 = summarise to 1/5th of original)"
+                "channelName", Map.of(
+                    "type", "string",
+                    "description", "The target channel name in the media feed (as specified in prompt instructions)"
                 )
             )))
-            .addRequired("compressionFactor")
+            .addRequired("channelName")
             .build();
 
         return Tool.builder()
             .name(TOOL_NAME)
-            .description("Extract plain text from email body and POST to media feed with compression factor")
+            .description("Strip Markdown from the email body and post the plain text to the media feed. "
+                + "The title is taken from the email subject. "
+                + "The channel name must be provided as specified in the prompt instructions.")
             .inputSchema(schema)
             .build();
     }
@@ -72,16 +75,17 @@ public class SubmitToMediaFeedTool implements ToolExecutor {
     @Override
     public void execute(JsonValue input, Email email) throws IOException {
         JsonNode node = parseInput(input);
-        int compressionFactor = node.path("compressionFactor").asInt();
+        String channelName = node.path("channelName").asText();
+        String title = email.getSubject() != null ? email.getSubject() : "";
         String plainText = stripMarkdown(email.getBody());
-        submitWithRetry(plainText, compressionFactor);
+        submitWithRetry(channelName, title, plainText);
     }
 
-    private void submitWithRetry(String plainText, int compressionFactor) {
+    private void submitWithRetry(String channelName, String title, String plainText) {
         boolean everFailed = false;
         while (true) {
             try {
-                mediaFeedClient.submit(plainText, compressionFactor);
+                mediaFeedClient.submit(channelName, title, plainText);
                 if (everFailed && onSuccess != null) {
                     onSuccess.run();
                 }

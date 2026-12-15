@@ -1,11 +1,13 @@
 package co.kuznetsov.mailkick.server;
 
+import co.kuznetsov.mailkick.agent.A2aClient;
 import co.kuznetsov.mailkick.agent.AgentPromptLoader;
 import co.kuznetsov.mailkick.model.HealthComponent;
 import co.kuznetsov.mailkick.agent.AnthropicAgent;
 import co.kuznetsov.mailkick.agent.MediaFeedClient;
 import co.kuznetsov.mailkick.agent.ToolRegistry;
 import co.kuznetsov.mailkick.agent.ToolRegistry.ToolEntry;
+import co.kuznetsov.mailkick.agent.executor.A2aDelegateTool;
 import co.kuznetsov.mailkick.agent.executor.AddRuleTool;
 import co.kuznetsov.mailkick.agent.executor.ArchiveTool;
 import co.kuznetsov.mailkick.agent.executor.MarkAsReadTool;
@@ -200,7 +202,8 @@ public class MailKickConfiguration {
         return Set.of(
             "move_to_folder", "mark_as_read", "mark_as_unread",
             "archive", "spam", "trash",
-            "add_rule", "remove_rule", "submit_to_media_feed"
+            "add_rule", "remove_rule", "submit_to_media_feed",
+            "a2a-delegate"
         );
     }
 
@@ -255,12 +258,16 @@ public class MailKickConfiguration {
     /**
      * Assembles the tool registry with lazy-constructed tool entries.
      * {@code SubmitToMediaFeedTool} is included only when {@code MEDIA_FEED_URL} is set.
+     * {@code A2aDelegateTool} is always registered as an extra tool and resolves agents from
+     * the live config, so it is opt-in per prompt via {@code extraTools}.
      * Tools requiring {@link FolderReadResolver} receive it at execution time via their factory.
      *
      * @param mover         the email mover
      * @param resolver      the mailbox resolver
      * @param rulesRepo     the rules DynamoDB repository
      * @param healthTracker the health tracker
+     * @param promptLoader  the agent prompt loader (provides live config for A2A)
+     * @param logRepository the log DynamoDB repository (used by A2A to record outcomes)
      * @return a fully populated {@link ToolRegistry}
      */
     @Bean
@@ -268,7 +275,9 @@ public class MailKickConfiguration {
         EmailMover mover,
         MailboxResolver resolver,
         RulesDdbRepository rulesRepo,
-        HealthTracker healthTracker
+        HealthTracker healthTracker,
+        AgentPromptLoader promptLoader,
+        LogDdbRepository logRepository
     ) {
         MoveToFolderTool moveProto = new MoveToFolderTool(mover, resolver, null);
         MarkAsReadTool markRead = new MarkAsReadTool(mover);
@@ -303,6 +312,22 @@ public class MailKickConfiguration {
             );
             extraEntries.add(new ToolEntry("submit_to_media_feed", submitTool.getToolDeclaration(), r -> submitTool));
         }
+
+        A2aClient a2aClient = new A2aClient(
+            msg -> healthTracker.recordFailure(HealthComponent.A2A, msg),
+            () -> healthTracker.recordSuccess(HealthComponent.A2A)
+        );
+        A2aDelegateTool a2aDelegate = new A2aDelegateTool(
+            a2aClient,
+            promptLoader::getConfig,
+            logRepository
+        );
+        extraEntries.add(new ToolEntry(
+            "a2a-delegate",
+            a2aDelegate.getToolDeclaration(),
+            r -> a2aDelegate
+        ));
+
         return new ToolRegistry(entries, extraEntries);
     }
 

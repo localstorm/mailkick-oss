@@ -1,6 +1,6 @@
 # MailKick — Implementation Plan
 
-Phases are sequential. Each phase produces a working, testable increment. The Thunderbird extension is deferred to a separate track after the core system is operational.
+Phases are sequential. Each phase produces a working, testable increment.
 
 ---
 
@@ -13,7 +13,7 @@ Phases are sequential. Each phase produces a working, testable increment. The Th
 - Create empty module stubs: `mailkick-model`, `mailkick-jmap`, `mailkick-rules`, `mailkick-agent`, `mailkick-server`, `mailkick-dashboard`, `mailkick-docker`
 - Configure Checkstyle and SpotBugs in parent POM
 - Configure `mailkick-server` as the Spring Boot executable module
-- Add `mailkick-docker` scaffold: `Dockerfile`, `scripts/launch.sh`, `.gitignore` for `download/` and `dist/`
+- Add `mailkick-docker` scaffold: `Dockerfile`, `scripts/launch.sh`, `.gitignore` for `download/`
 - Add `build.properties.template` and placeholder `build.sh`
 
 **Done when:** `mvn clean package -DskipTests` succeeds across all modules.
@@ -85,7 +85,7 @@ Phases are sequential. Each phase produces a working, testable increment. The Th
 **Goal:** DynamoDB rules engine reads and writes `mailkick.rules`.
 
 **Tasks:**
-- `RulesRepository` — `GetItem` by exact sender, `GetItem` by domain, `PutItem`, `DeleteItem`, `Scan` (for UI listing)
+- `RulesRepository` — `GetItem` by exact sender, `GetItem` by domain, `PutItem`, `DeleteItem`, `Scan`
 - `RulesChecker` — exact email lookup → domain lookup → returns `Optional<Rule>`
 - `RuleExecutor` — applies matched rule: calls `EmailMover` for `MOVE_TO_FOLDER_NO_PROCESSING`, `SPAM`, `TRASH`; calls `Email/set destroy` for `ERASE`; enqueues email ID for LLM processing for `MOVE_TO_FOLDER_WITH_PROCESSING`
 
@@ -152,13 +152,13 @@ Phases are sequential. Each phase produces a working, testable increment. The Th
 **Goal:** Self-contained Docker image built and runnable.
 
 **Tasks:**
-- Complete `build.sh` — validates `build.properties`, runs `mvn clean package -DskipTests`, retrieves all secrets from Secrets Manager, generates `credentials.sh`, builds Docker image, saves to `mailkick-docker/dist/mailkick.tar`, cleanup prompt
+- Complete `build.sh` — validates `build.properties`, runs `mvn clean package -DskipTests`, retrieves all secrets from Secrets Manager, generates `credentials.sh`, builds Docker image, removes intermediate `credentials.sh`
 - `build.properties` with all required keys documented
 - `Dockerfile` — Amazon Corretto 21 base, `ADD` JAR + `credentials.sh` + `launch.sh`
 - `scripts/launch.sh` — `source /credentials.sh && java -jar /app.jar`
-- `run.sh` — loads and runs the image locally for testing
+- `run.sh` — builds and runs the image locally for testing
 
-**Done when:** `./build.sh` produces `mailkick.tar`; `docker load` + `docker run` starts the application and processes a real Triage email.
+**Done when:** `./build.sh` builds `mailkick:latest`; `docker run` starts the application and processes a real Triage email.
 
 ---
 

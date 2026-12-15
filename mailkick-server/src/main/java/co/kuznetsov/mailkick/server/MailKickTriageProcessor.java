@@ -193,7 +193,6 @@ public final class MailKickTriageProcessor implements TriageProcessor {
                 EmailNormaliser.toXml(email, config),
                 config,
                 outcome.getPromptName(),
-                true,
                 true
             );
             return;
@@ -225,7 +224,7 @@ public final class MailKickTriageProcessor implements TriageProcessor {
         }
 
         // Step 5: LLM with default prompt
-        runLlm(emailId, email, emailXml, config, config.getDefaultPromptName(), true, false);
+        runLlm(emailId, email, emailXml, config, config.getDefaultPromptName(), false);
     }
 
     private void runLlm(
@@ -234,7 +233,6 @@ public final class MailKickTriageProcessor implements TriageProcessor {
         String emailXml,
         MailKickConfig config,
         String promptName,
-        boolean requireToolUse,
         boolean alreadyMoved
     ) throws IOException {
         // Guardrail: detect prompt injection in the email body before LLM triage
@@ -266,8 +264,7 @@ public final class MailKickTriageProcessor implements TriageProcessor {
                 config,
                 promptName,
                 emailXml,
-                toolRegistry.getTools(config.getExtraToolsForPrompt(promptName), config.getDisallowedToolsForPrompt(promptName)),
-                requireToolUse
+                toolRegistry.getTools(config.getExtraToolsForPrompt(promptName), config.getDisallowedToolsForPrompt(promptName))
             );
             healthTracker.recordSuccess(HealthComponent.ANTHROPIC);
         } catch (IOException e) {
